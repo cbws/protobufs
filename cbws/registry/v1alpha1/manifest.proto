@@ -1,0 +1,86 @@
+syntax = "proto3";
+
+package cbws.registry.v1alpha1;
+
+import "cbws/registry/v1alpha1/vulnerability.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+// One manifest pushed to an image, addressed by its digest. A tag is a movable pointer to a
+// manifest, so a manifest has any number of tags, including none.
+//
+// Its name always ends in the digest, never a tag: a tag can be moved to other content, and a name
+// has to keep naming the same thing.
+message Manifest {
+  option (google.api.resource) = {
+    type: "registry.cbws.cloud/Manifest"
+    pattern: ["projects/{project}/regions/{region}/repositories/{repository}/images/{image}/manifests/{manifest}"]
+  };
+
+  // Name of the manifest in format
+  // projects/my-project/regions/nl-ein/repositories/releases/images/app/manifests/sha256:39e9...4819
+  string name = 1 [(google.api.field_behavior) = IMMUTABLE];
+
+  // Name of parent resource projects/my-project/regions/nl-ein/repositories/releases/images/app
+  string parent = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The manifest's digest, as sha256:39e9...4819.
+  string digest = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // What to pull it as, pinned to the digest: nl-ein.registry.cbws.cloud/my-project/releases/app@sha256:39e9...4819
+  string uri = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The tags pointing at this manifest.
+  repeated Tag tags = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The manifest's media type, such as application/vnd.oci.image.index.v1+json for a
+  // multi-platform image or application/vnd.oci.image.manifest.v1+json for a single one.
+  string media_type = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The size in bytes of everything the manifest references, layers included. For an index that is
+  // the sum over its platforms, which is more than any single pull downloads.
+  int64 size_bytes = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The platforms an index holds, each with its own manifest. Empty for a manifest that is not an
+  // index.
+  repeated Platform platforms = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the manifest was pushed.
+  google.protobuf.Timestamp push_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the manifest was last pulled. Unset if it never was.
+  google.protobuf.Timestamp pull_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The known vulnerabilities in the manifest, from its latest scan. For an index it covers every
+  // platform, counting a vulnerability found in several platforms once. Unset if the manifest has
+  // not been scanned yet.
+  VulnerabilitySummary vulnerability_summary = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // A tag on a manifest.
+  message Tag {
+    // The tag, such as v1.4.3 or latest.
+    string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // When the tag was last pointed at this manifest.
+    google.protobuf.Timestamp push_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // When the manifest was last pulled by this tag. Unset if it never was.
+    google.protobuf.Timestamp pull_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  }
+
+  // One platform in an index.
+  message Platform {
+    // The operating system, such as linux.
+    string os = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // The CPU architecture, such as amd64 or arm64.
+    string architecture = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // The architecture's variant where it has one, such as v8 for arm64.
+    string variant = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // The digest of this platform's own manifest, which pulls only this platform.
+    string digest = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  }
+}

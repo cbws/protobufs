@@ -20,11 +20,20 @@ managed:
       path: cbws/iam/policy/v1alpha1
       value: Cbws\Grpc\Iam\Policy\V1alpha1
     - file_option: php_namespace
+      path: cbws/kubernetes/v1alpha1
+      value: Cbws\Grpc\Kubernetes\V1alpha1
+    - file_option: php_namespace
       path: cbws/projects/v1alpha1
       value: Cbws\Grpc\Projects\V1alpha1
     - file_option: php_namespace
+      path: cbws/registry/v1alpha1
+      value: Cbws\Grpc\Registry\V1alpha1
+    - file_option: php_namespace
       path: cbws/service_management/service_usage/v1alpha1
       value: Cbws\Grpc\ServiceManagement\ServiceUsage\V1alpha1
+    - file_option: php_namespace
+      path: cbws/sts/v1alpha1
+      value: Cbws\Grpc\Sts\V1alpha1
     - file_option: php_namespace
       path: cbws/vpc/v1alpha1
       value: Cbws\Grpc\Vpc\V1alpha1
@@ -45,11 +54,20 @@ managed:
       path: cbws/iam/policy/v1alpha1
       value: GPBMetadata\Cbws\Iam\Policy
     - file_option: php_metadata_namespace
+      path: cbws/kubernetes/v1alpha1
+      value: GPBMetadata\Cbws\Kubernetes
+    - file_option: php_metadata_namespace
       path: cbws/projects/v1alpha1
       value: GPBMetadata\Cbws\Projects
     - file_option: php_metadata_namespace
+      path: cbws/registry/v1alpha1
+      value: GPBMetadata\Cbws\Registry
+    - file_option: php_metadata_namespace
       path: cbws/service_management/service_usage/v1alpha1
       value: GPBMetadata\Cbws\ServiceManagement\ServiceUsage
+    - file_option: php_metadata_namespace
+      path: cbws/sts/v1alpha1
+      value: GPBMetadata\Cbws\Sts
     - file_option: php_metadata_namespace
       path: cbws/vpc/v1alpha1
       value: GPBMetadata\Cbws\Vpc

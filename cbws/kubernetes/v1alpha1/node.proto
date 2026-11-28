@@ -1,0 +1,346 @@
+syntax = "proto3";
+
+package cbws.kubernetes.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+// One machine in a node pool, and the node it registered as.
+//
+// Use it to find out about one node: which one is unready, which one the autoscaler just added,
+// which one is being drained before it is replaced. The pool's node_status says how far a change
+// has got; a node says which one is holding it up.
+//
+// Nodes are read-only. A pool's size and its autoscaler decide which nodes exist.
+message Node {
+  option (google.api.resource) = {
+    type: "k8s.cbws.cloud/Node"
+    pattern: ["projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}/nodes/{node}"]
+  };
+
+  // The resource name of the node, such as
+  // `projects/my-project/regions/nl-ein/clusters/some-cluster/nodePools/workers/nodes/some-cluster-workers-9j5pg-dwbmk`.
+  //
+  // The last segment is the name of the node inside the cluster, the same name kubectl shows.
+  string name = 1 [(google.api.field_behavior) = IMMUTABLE];
+
+  // The node pool that holds the node, such as
+  // `projects/my-project/regions/nl-ein/clusters/some-cluster/nodePools/workers`.
+  string parent = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The zone the node runs in, as nl-ein-1.
+  //
+  // Empty where the cluster does not place its nodes by zone, which is most clusters. Empty
+  // means the node has no zone, not that its zone is unknown.
+  string zone = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The Kubernetes version the node was created for, as major.minor.patch.
+  //
+  // It is the version the node was built to run, which makes a node left behind by an upgrade
+  // easy to find. What the node reports running is node_status.kubelet_version, and the two
+  // differ while a version change rolls out.
+  string version = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Where the node is in its life.
+  State state = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Where the node is in its life. It says whether the node has joined the cluster and whether
+  // anything is being done to it, not whether it is healthy: a node can be STATE_ACTIVE and
+  // refuse work. node_status.ready says whether it accepts work.
+  enum State {
+    // The state is not known.
+    STATE_UNSPECIFIED = 0;
+
+    // Created, with no machine under it yet. A node that stays here is one whose machine
+    // cannot be created, and the node's status says why where that is known.
+    STATE_PROVISIONING = 1;
+
+    // Part of the cluster, with nothing outstanding against it. Whether it is currently
+    // accepting workloads is node_status.ready, not this.
+    STATE_ACTIVE = 2;
+
+    // Part of the cluster and being replaced, because the pool's configuration moved on from
+    // what this node was built for. A node is replaced rather than changed in place, so this
+    // ends with the node being removed rather than with it reaching the new configuration.
+    STATE_RECONCILING = 3;
+
+    // Being drained and removed. It still appears here for as long as that takes, and the
+    // workloads on it are being moved elsewhere.
+    //
+    // A node the cluster autoscaler has decided to remove is also DELETING, when the read
+    // mask includes scheduling. Without scheduling, such a node shows its other state until
+    // the drain finishes.
+    STATE_DELETING = 4;
+
+    // The node did not come up and will not on its own. The pool removes it.
+    STATE_FAILED = 5;
+
+    // Its machine exists and is booting, and the node has not joined the cluster yet. Nothing
+    // can be scheduled onto it. It follows PROVISIONING and ends with the node becoming part
+    // of the cluster, as a compute machine's STAGING ends with it running.
+    //
+    // A node that has registered with the cluster but is not yet initialized is also
+    // STAGING, when the read mask includes scheduling: it carries a taint that keeps every
+    // ordinary pod off it until then. Without scheduling it shows as ACTIVE.
+    STATE_STAGING = 6;
+  }
+
+  // The Compute machine behind this node, as projects/my-project/machines/some-machine.
+  //
+  // Set only when the Compute machine is confirmed to be this node's, by the network address
+  // the two hold. That can be before the node has joined its cluster.
+  //
+  // Empty when no machine can be confirmed: the machine has no address yet, Compute has no
+  // record of it yet, or Compute could not be read. An empty machine never fails the read of
+  // the node.
+  //
+  // It is filled in whatever the read mask asks for.
+  string machine = 6 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.resource_reference) = {type: "compute.cbws.cloud/Machine"}
+  ];
+
+  // When the node was created, which is before it joined the cluster. It is earlier than the
+  // age the cluster reports for the node by the time the node took to join. While a pool rolls
+  // out a change, it tells a replacement apart from the node it replaces.
+  //
+  // It is filled in whatever the read mask asks for, and unset only where the time is not known.
+  google.protobuf.Timestamp create_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // What the node is observed to be, as opposed to what it was created as.
+  //
+  // Filled in only when the request's read mask asks for it. Absent means it was not read, not
+  // that the node reported nothing.
+  NodeStatus node_status = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // What the node itself reports, as it was when the request was served. It moves on its own, so
+  // two reads of a node nobody changed may differ.
+  message NodeStatus {
+    // Whether the node is accepting workloads.
+    //
+    // This is the node's own answer, not an inference from its state: a node that has joined
+    // the cluster and stopped accepting work keeps its state and turns this false. A pod that
+    // will not schedule is usually on a node where this is false.
+    bool ready = 1;
+
+    // What is outstanding on the node. Empty while nothing is.
+    //
+    // While the node is not accepting workloads, it says why not. That is the cluster's own
+    // summary, or a more specific reason from the node's machine: a machine that could not be
+    // built, or one that is running while the node has not joined.
+    //
+    // Otherwise it says what the node's state is waiting on, so a node in STATE_RECONCILING
+    // says whether it is being updated in place or is waiting to be replaced.
+    string message = 2;
+
+    // The Kubernetes version the node reports running, as major.minor.patch.
+    //
+    // The observed counterpart of the node's version field. While a version change rolls out,
+    // a pool runs two versions at once, and this says which one each node runs.
+    string kubelet_version = 3;
+
+    // Everything the cluster reports about the node, one entry per condition.
+    //
+    // ready and message are built from these and answer whether a node is usable. Use the
+    // conditions to find which part is wrong and since when: a node can fail in several ways
+    // at once.
+    //
+    // Only conditions that describe the node itself are reported.
+    repeated Condition conditions = 4;
+  }
+
+  // One condition the cluster reports about a node, as it was when the request was served.
+  //
+  // Some conditions are true when all is well and some are true when something is happening, so
+  // read status together with type, not as good or bad on its own.
+  message Condition {
+    // What the condition is about, such as NodeReady or UpToDate.
+    string type = 1;
+
+    // Whether the condition holds.
+    Status status = 2;
+
+    // Whether a condition holds. A cluster that could not determine a condition says so, which
+    // is different from the condition not holding.
+    enum Status {
+      // Not reported.
+      STATUS_UNSPECIFIED = 0;
+
+      // The condition holds.
+      STATUS_TRUE = 1;
+
+      // The condition does not hold.
+      STATUS_FALSE = 2;
+
+      // The cluster could not determine this. Nothing follows from it either way.
+      STATUS_UNKNOWN = 3;
+    }
+
+    // A short machine-readable reason, such as NodeNotReady, suitable for deciding on. It
+    // names the condition's current position rather than explaining it; message is the
+    // explanation.
+    string reason = 3;
+
+    // What the cluster has to say about this condition, in prose meant for a person. Empty
+    // where there is nothing to add beyond the reason, which is usual for a condition that
+    // holds.
+    string message = 4;
+
+    // When the condition last changed, which is what makes a node that has been unready for a
+    // week distinguishable from one that is still booting.
+    google.protobuf.Timestamp last_transition_time = 5;
+  }
+
+  // What the cluster's own API server says about placing work on the node: whether it is
+  // cordoned, what it repels, what it is labelled, and what it has to offer.
+  //
+  // A node is cordoned, tainted and labelled through the cluster's API, by its owner or by
+  // something running in it, so this explains a pod that will not schedule onto a node that is
+  // ready.
+  //
+  // It is read from the cluster's API server, as the project's Kubernetes service agent. It is
+  // filled in when the request's read mask names it, or when the request has no read mask. It
+  // is absent when it was not asked for, and also when it could not be read: the cluster was
+  // unreachable, does not admit the service agent or refused it, or the node has not registered
+  // with the cluster yet. The rest of the node is returned either way.
+  //
+  // Reading it can also change the node's state. A node that has registered but is not yet
+  // initialized shows as STATE_STAGING rather than STATE_ACTIVE, which is only visible from
+  // here.
+  NodeScheduling scheduling = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The node as its cluster's scheduler sees it, as it was when the request was served.
+  message NodeScheduling {
+    // Whether the node is cordoned: closed to new pods, while those already on it keep
+    // running. It is set by kubectl cordon and by kubectl drain, and is the first thing to
+    // check when nothing schedules onto a node that is ready.
+    bool unschedulable = 1;
+
+    // The taints on the node, which repel every pod that does not tolerate them.
+    repeated Taint taints = 2;
+
+    // The node's labels, as the cluster holds them. They are what a pod's node selector and
+    // affinity are matched against, and include the ones the platform sets, such as
+    // k8s.cbws.cloud/node-pool.
+    map<string, string> labels = 3;
+
+    // What the node has, by resource name, as Kubernetes quantities: cpu as 4, memory as
+    // 16374152Ki, pods as 110. It is what the machine offers the kubelet, which is not quite
+    // the machine type.
+    map<string, string> capacity = 4;
+
+    // What of capacity is left for pods once the node has set aside what it needs for
+    // itself, in the same form. This is what the scheduler places against.
+    map<string, string> allocatable = 5;
+
+    // Since when the cluster autoscaler has considered the node unneeded, and unset while it
+    // does not.
+    //
+    // Such a node is removed if it stays unneeded for as long as the cluster's autoscaler
+    // settings allow, and kept if load returns first, which is common. Nothing is being done
+    // to the node yet, and it may never be. Once the autoscaler decides, the node becomes
+    // STATE_DELETING.
+    google.protobuf.Timestamp scale_down_candidate_time = 6;
+  }
+
+  // A taint on a node.
+  message Taint {
+    // The taint's key, such as node.kubernetes.io/unreachable.
+    string key = 1;
+
+    // The taint's value, which may be empty.
+    string value = 2;
+
+    // What the taint does to a pod that does not tolerate it.
+    Effect effect = 3;
+
+    // What a taint does to a pod that does not tolerate it.
+    enum Effect {
+      // An effect this API does not recognise.
+      EFFECT_UNSPECIFIED = 0;
+
+      // The pod is not scheduled onto the node.
+      EFFECT_NO_SCHEDULE = 1;
+
+      // The scheduler avoids the node for the pod where it can, and uses it where it cannot.
+      EFFECT_PREFER_NO_SCHEDULE = 2;
+
+      // The pod is not scheduled onto the node, and is evicted from it if already there.
+      EFFECT_NO_EXECUTE = 3;
+    }
+  }
+
+  // CBWS draining the node before removing it, which happens to every node a pool replaces or
+  // removes: the node is cordoned, its pods are evicted with their disruption budgets respected,
+  // and the node is removed once they are gone and its volumes have detached.
+  //
+  // Absent while CBWS is not draining the node. A node you cordoned or drained from inside the
+  // cluster has no drain; scheduling shows that it is cordoned. A node being drained is always
+  // STATE_DELETING, and this tells a node that will be gone in a minute from one that cannot
+  // leave without your help.
+  //
+  // It is filled in whatever the read mask asks for.
+  NodeDrain drain = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // How far a drain has got and what is holding it up, as it was when the request was served.
+  message NodeDrain {
+    // Which part of removing the node the drain is in.
+    Phase phase = 1;
+
+    // Which part of removing the node the drain is in.
+    enum Phase {
+      // The phase is not known.
+      PHASE_UNSPECIFIED = 0;
+
+      // Pods are being evicted from the node.
+      PHASE_DRAINING = 1;
+
+      // Every pod is gone and the node's volumes are still detaching from it. Nothing a
+      // customer runs holds this up, and it normally passes within a minute.
+      PHASE_WAITING_FOR_VOLUME_DETACH = 2;
+    }
+
+    // When the drain started, which is when the node was cordoned for removal.
+    google.protobuf.Timestamp start_time = 2;
+
+    // What is keeping pods on the node right now, one entry per kind of reason, and empty
+    // while the drain is simply under way.
+    //
+    // A blocker on its own is not a problem: a disruption budget refusing an eviction until a
+    // replacement elsewhere is ready is the budget doing its job, and resolves by itself.
+    // stalled is what says it has stopped resolving.
+    repeated Blocker blockers = 3;
+
+    // A reason pods are still on a node being drained.
+    enum Blocker {
+      // Not used: a reason this API does not recognise is left out of blockers.
+      BLOCKER_UNSPECIFIED = 0;
+
+      // An eviction was refused because it would violate a pod's PodDisruptionBudget. It
+      // clears once the budget allows a disruption again, which for a budget that never
+      // does means changing the budget or the workload.
+      BLOCKER_POD_DISRUPTION_BUDGET = 1;
+
+      // A pod was evicted and is still terminating, usually because its termination grace
+      // period is long or something holds its finalizers.
+      BLOCKER_POD_NOT_TERMINATING = 2;
+
+      // An eviction failed for a reason other than a disruption budget, which message names.
+      BLOCKER_EVICTION_FAILED = 3;
+
+      // A pod that is not evicted, such as one the drain is told to wait for, has not
+      // completed yet.
+      BLOCKER_POD_NOT_COMPLETED = 4;
+    }
+
+    // Whether the drain has stopped making progress on its own: it has blockers and has been
+    // running for more than five minutes. A stalled drain holds up the change to the pool that
+    // started it, and usually needs you to act on what blockers names.
+    bool stalled = 4;
+
+    // What the drain is waiting for, in prose meant for a person, naming up to three of the
+    // pods for each blocker. Empty where there is nothing outstanding to describe.
+    string message = 5;
+  }
+}

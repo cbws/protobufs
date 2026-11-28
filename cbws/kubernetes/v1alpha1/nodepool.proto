@@ -1,0 +1,218 @@
+syntax = "proto3";
+
+package cbws.kubernetes.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+
+// A set of identical worker nodes within a cluster.
+//
+// A node pool has a lifecycle of its own: it is created, resized and removed independently of
+// the cluster, and can be provisioning while the cluster serves normally.
+message NodePool {
+  option (google.api.resource) = {
+    type: "k8s.cbws.cloud/NodePool"
+    pattern: ["projects/{project}/regions/{region}/clusters/{cluster}/nodePools/{node_pool}"]
+  };
+
+  // The resource name of the node pool, such as
+  // `projects/my-project/regions/nl-ein/clusters/some-cluster/nodePools/workers`.
+  string name = 1 [(google.api.field_behavior) = IMMUTABLE];
+
+  // The cluster that holds the node pool, such as
+  // `projects/my-project/regions/nl-ein/clusters/some-cluster`.
+  string parent = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The machine type of the nodes in this pool, such as `zones/nl-ein-1/types/g4.16`.
+  //
+  // The zone is required, since a type offered in one zone need not exist in another, and it
+  // must be a zone of the cluster's region. Changing it replaces every node in the pool.
+  string machine_type = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "compute.cbws.cloud/MachineType"}
+  ];
+
+  // How many nodes the pool has. Ignored while autoscaling is enabled, which sets the count
+  // from demand instead.
+  int32 node_count = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // How the pool grows and shrinks with demand. Unset means the pool has a fixed size of
+  // `node_count`.
+  Autoscaling autoscaling = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // How a node pool grows and shrinks with demand.
+  message Autoscaling {
+    // Whether the pool is scaled with demand. Unset means off. Turning it off through the
+    // `autoscaling.enabled` update path alone keeps the bounds, so turning it on again later
+    // restores them.
+    bool enabled = 1 [(google.api.field_behavior) = OPTIONAL];
+
+    // The fewest nodes the pool is scaled to. May be zero, so that an idle pool costs
+    // nothing.
+    int32 min_node_count = 2 [(google.api.field_behavior) = OPTIONAL];
+
+    // The most nodes the pool is scaled to. It is a limit, not a target: nodes are created
+    // only for workloads that are waiting to be scheduled.
+    int32 max_node_count = 3 [(google.api.field_behavior) = OPTIONAL];
+  }
+
+  // The state of the node pool. Unset when the request's read mask names neither `state` nor
+  // `node_status`.
+  State state = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The state of a node pool, which is separate from the state of its cluster. A pool can be
+  // provisioning or failed while the cluster serves normally.
+  enum State {
+    // The state was not read or is not known.
+    STATE_UNSPECIFIED = 0;
+
+    // Created, but its nodes are not yet available to schedule onto.
+    STATE_PROVISIONING = 1;
+
+    // Its nodes are available to schedule onto.
+    //
+    // A pool with autoscaling enabled stays active while the autoscaler grows or shrinks it
+    // within its bounds. node_status.desired says which way it is moving.
+    STATE_ACTIVE = 2;
+
+    // Available, while a change to the pool is still rolling out. Changing the machine type
+    // replaces every node in the pool, which takes as long as draining them takes. For a
+    // fixed-size pool, a change to node_count is rolling out until the pool has that many
+    // nodes.
+    STATE_RECONCILING = 3;
+
+    // Being deleted. Its nodes are being drained and removed.
+    STATE_DELETING = 4;
+
+    // A change did not complete and will not complete on its own. The pool still exists and
+    // still holds its nodes, so it must be repaired or deleted.
+    STATE_FAILED = 5;
+  }
+
+  // The current version of this node pool, for optimistic concurrency. Set it on update to
+  // have the request refused if the pool changed since you read it.
+  string etag = 7 [(google.api.field_behavior) = OPTIONAL];
+
+  // The Kubernetes version this pool sets for its nodes, as major.minor.patch.
+  //
+  // Empty means the pool follows the cluster's version. Following the cluster is different
+  // from setting the version the cluster has now. To keep a pool following the cluster, write
+  // back this field as you read it, not the value of resolved_version.
+  //
+  // A pool's nodes may be older than the control plane but never newer, and by at most three
+  // minor versions.
+  string version = 9 [(google.api.field_behavior) = OPTIONAL];
+
+  // The Kubernetes version the pool is configured to run: `version` when the pool sets one, and
+  // the cluster's version otherwise.
+  //
+  // While a version change rolls out, the pool's nodes can run more than one version. For the
+  // version a node actually runs, read
+  // [Node.node_status.kubelet_version][cbws.kubernetes.v1alpha1.Node.NodeStatus.kubelet_version].
+  string resolved_version = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The image the nodes boot, as a Compute image resource name such as
+  // projects/undercloud/images/kubernetes-v1.29.5.
+  //
+  // It follows from resolved_version, so it changes when the version does.
+  string image = 11 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.resource_reference) = {type: "compute.cbws.cloud/Image"}
+  ];
+
+  // The pool's nodes as they are observed, as opposed to the node_count and machine_type the
+  // pool was asked for.
+  //
+  // Absent when the request's read mask names neither `state` nor `node_status`, or when the
+  // counts could not be read. Absent is therefore different from a pool with no nodes.
+  //
+  // It is not covered by the etag: a node becoming ready does not make an update you prepared
+  // stale.
+  NodeStatus node_status = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Counts of a pool's nodes when the request was served. They change on their own as nodes
+  // are created, become ready and are replaced, so two reads of an unchanged pool can differ.
+  message NodeStatus {
+    // How many nodes the pool has, ready or not.
+    //
+    // node_count is what was asked for and this is what there is, so the two differ while
+    // the pool catches up. This can exceed node_count while a change rolls out, because a
+    // replacement node is created before the node it replaces is removed. While autoscaling
+    // is enabled node_count is not applied, and this is the only count of the pool's actual
+    // size.
+    int32 total = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // How many of those nodes accept workloads. A node that is still being created, is
+    // draining, or is unhealthy is counted in total but not here.
+    int32 ready = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // How many of those nodes run the pool's current configuration.
+    //
+    // Changing a pool's machine type replaces all its nodes, a batch at a time, and this
+    // shows the progress: the change has finished rolling out when it equals total. The
+    // state field says only that a change is in progress, not how much is left.
+    int32 up_to_date = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // How many nodes the pool is being sized to now. total moves towards it.
+    //
+    // For a pool with autoscaling enabled this is the autoscaler's latest decision: above
+    // total for a pool that grows for waiting workloads, below total for a pool that sheds
+    // idle nodes. For a fixed-size pool it is normally node_count. If it is not, the pool was
+    // resized outside its configuration.
+    //
+    // total also exceeds it while a change replaces the pool's nodes, by the replacements
+    // created before the nodes they replace. A pool whose up_to_date is below total is
+    // rolling out a change, not shrinking.
+    //
+    // Absent when the pool has not been sized yet, which is different from a pool sized to
+    // zero.
+    optional int32 desired = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // How many of the pool's nodes are being drained before they are removed. They are
+    // counted in total until they are gone. Each node's drain field says how far it is.
+    int32 draining = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+    // How many of the draining nodes have stalled, by the same rule as a node's
+    // drain.stalled. A pool with any stalled nodes has a change, or a scale-down, that will
+    // not finish on its own.
+    int32 drain_stalled = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  }
+
+  // The email of the service account the pool's nodes run as, for example
+  // `my-account@my-project.iam-sa.cbws.xyz`. Software on a node gets access tokens for it from
+  // the metadata service, as on any Compute machine. Empty means the nodes run as no service
+  // account, and the metadata service issues them no tokens.
+  //
+  // Setting it requires `iam.cbws.xyz/ServiceAccount/actAs` on the service account, in addition
+  // to the permission on the cluster. The account must be in the cluster's own project.
+  //
+  // Setting, changing or clearing it replaces every node in the pool.
+  string service_account = 13 [(google.api.field_behavior) = OPTIONAL];
+
+  // How the compute agent runs on a pool's nodes.
+  message ComputeAgent {
+    // Whether the pool's nodes run the agent. The other fields are refused while it is off,
+    // since they would have no effect.
+    bool enabled = 1 [(google.api.field_behavior) = OPTIONAL];
+
+    // The features of the agent to switch off. Every feature is on unless named here.
+    repeated Feature disabled_features = 2 [(google.api.field_behavior) = OPTIONAL];
+
+    // A feature of the agent that can be switched off.
+    enum Feature {
+      // Not a feature. Refused.
+      FEATURE_UNSPECIFIED = 0;
+
+      // Running commands on the node, which logging in to it through the agent needs.
+      FEATURE_EXEC = 1;
+
+      // Forwarding connections to ports on the node's loopback.
+      FEATURE_FORWARD = 2;
+    }
+
+    // Whether the agent sends the node's journal and kernel log to the logging of the
+    // cluster's project, as the pool's service account. Off unless set, and refused while the
+    // pool has no service account, since the node would have no identity to send them as.
+    bool machine_logs = 3 [(google.api.field_behavior) = OPTIONAL];
+  }
+}

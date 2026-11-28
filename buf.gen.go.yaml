@@ -21,11 +21,20 @@ managed:
       path: cbws/iam/policy/v1alpha1
       value: go.cbws.cloud/api/iam/policy/v1alpha1
     - file_option: go_package
+      path: cbws/kubernetes/v1alpha1
+      value: go.cbws.cloud/api/kubernetes/v1alpha1
+    - file_option: go_package
       path: cbws/projects/v1alpha1
       value: go.cbws.cloud/api/projects/v1alpha1
     - file_option: go_package
+      path: cbws/registry/v1alpha1
+      value: go.cbws.cloud/api/registry/v1alpha1
+    - file_option: go_package
       path: cbws/service_management/service_usage/v1alpha1
       value: go.cbws.cloud/api/service_management/service_usage/v1alpha1
+    - file_option: go_package
+      path: cbws/sts/v1alpha1
+      value: go.cbws.cloud/api/sts/v1alpha1
     - file_option: go_package
       path: cbws/vpc/v1alpha1
       value: go.cbws.cloud/api/vpc/v1alpha1

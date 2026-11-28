@@ -1,0 +1,449 @@
+syntax = "proto3";
+
+package cbws.kubernetes.v1alpha1;
+
+import "cbws/iam/options/v1alpha1/options.proto";
+import "cbws/kubernetes/v1alpha1/cluster.proto";
+import "cbws/kubernetes/v1alpha1/node.proto";
+import "cbws/kubernetes/v1alpha1/nodepool.proto";
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/longrunning/operations.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// Manages Kubernetes clusters, their node pools and their nodes.
+service KubernetesService {
+  option (google.api.default_host) = "k8s.cbws.cloud";
+  option (cbws.iam.options.v1alpha1.service) = {service: "k8s.cbws.cloud"};
+
+  // Lists the clusters in a region, or in every region of a project.
+  rpc ListClusters(ListClustersRequest) returns (ListClustersResponse) {
+    option (google.api.http) = {
+      get: "/v1alpha1/{parent=projects/*/regions/*}/clusters"
+      additional_bindings: [
+        {get: "/v1alpha1/{parent=projects/*}/clusters"}]
+    };
+    option (google.api.method_signature) = "parent";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Cluster";
+    option (cbws.iam.options.v1alpha1.action) = "list";
+  }
+
+  // Gets a cluster.
+  rpc GetCluster(GetClusterRequest) returns (Cluster) {
+    option (google.api.http) = {get: "/v1alpha1/{name=projects/*/regions/*/clusters/*}"};
+    option (google.api.method_signature) = "name";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Cluster";
+    option (cbws.iam.options.v1alpha1.action) = "get";
+  }
+
+  // Changes the Kubernetes version or the settings of a cluster.
+  rpc UpdateCluster(UpdateClusterRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{cluster.name=projects/*/regions/*/clusters/*}"
+      body: "cluster"
+    };
+    option (google.api.method_signature) = "cluster,update_mask";
+    option (google.longrunning.operation_info) = {
+      response_type: "Cluster"
+      metadata_type: "cbws.kubernetes.v1alpha1.UpdateClusterMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "Cluster";
+    option (cbws.iam.options.v1alpha1.action) = "update";
+  }
+
+  // Lists the node pools of a cluster.
+  rpc ListNodePools(ListNodePoolsRequest) returns (ListNodePoolsResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{parent=projects/*/regions/*/clusters/*}/nodePools"};
+    option (google.api.method_signature) = "parent";
+    option (cbws.iam.options.v1alpha1.resource_type) = "NodePool";
+    option (cbws.iam.options.v1alpha1.action) = "list";
+  }
+
+  // Gets a node pool.
+  rpc GetNodePool(GetNodePoolRequest) returns (NodePool) {
+    option (google.api.http) = {get: "/v1alpha1/{name=projects/*/regions/*/clusters/*/nodePools/*}"};
+    option (google.api.method_signature) = "name";
+    option (cbws.iam.options.v1alpha1.resource_type) = "NodePool";
+    option (cbws.iam.options.v1alpha1.action) = "get";
+  }
+
+  // Adds a node pool to a cluster.
+  rpc CreateNodePool(CreateNodePoolRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{parent=projects/*/regions/*/clusters/*}/nodePools"
+      body: "node_pool"
+    };
+    option (google.api.method_signature) = "parent,node_pool,node_pool_id";
+    option (google.longrunning.operation_info) = {
+      response_type: "NodePool"
+      metadata_type: "cbws.kubernetes.v1alpha1.CreateNodePoolMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "NodePool";
+    option (cbws.iam.options.v1alpha1.action) = "create";
+  }
+
+  // Changes the size, machine type, version, autoscaling or service account of
+  // a node pool.
+  rpc UpdateNodePool(UpdateNodePoolRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{node_pool.name=projects/*/regions/*/clusters/*/nodePools/*}"
+      body: "node_pool"
+    };
+    option (google.api.method_signature) = "node_pool,update_mask";
+    option (google.longrunning.operation_info) = {
+      response_type: "NodePool"
+      metadata_type: "cbws.kubernetes.v1alpha1.UpdateNodePoolMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "NodePool";
+    option (cbws.iam.options.v1alpha1.action) = "update";
+  }
+
+  // Removes a node pool and its nodes from a cluster. The nodes are drained
+  // first.
+  rpc DeleteNodePool(DeleteNodePoolRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {delete: "/v1alpha1/{name=projects/*/regions/*/clusters/*/nodePools/*}"};
+    option (google.api.method_signature) = "name";
+    option (google.longrunning.operation_info) = {
+      response_type: "google.protobuf.Empty"
+      metadata_type: "cbws.kubernetes.v1alpha1.DeleteNodePoolMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "NodePool";
+    option (cbws.iam.options.v1alpha1.action) = "delete";
+  }
+
+  // Lists the nodes of a node pool, or of every node pool in a cluster.
+  rpc ListNodes(ListNodesRequest) returns (ListNodesResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{parent=projects/*/regions/*/clusters/*/nodePools/*}/nodes"};
+    option (google.api.method_signature) = "parent";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Node";
+    option (cbws.iam.options.v1alpha1.action) = "list";
+  }
+
+  // Gets a node.
+  rpc GetNode(GetNodeRequest) returns (Node) {
+    option (google.api.http) = {get: "/v1alpha1/{name=projects/*/regions/*/clusters/*/nodePools/*/nodes/*}"};
+    option (google.api.method_signature) = "name";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Node";
+    option (cbws.iam.options.v1alpha1.action) = "get";
+  }
+}
+
+// The request to list clusters.
+message ListClustersRequest {
+  // Required. The region to list the clusters of, such as
+  // `projects/my-project-123/regions/nl-ein`.
+  //
+  // Use `projects/my-project-123/regions/-`, or the project alone as
+  // `projects/my-project-123`, to list the clusters of every region.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {child_type: "k8s.cbws.cloud/Cluster"}
+  ];
+
+  // Optional. The maximum number of clusters to return. The service may
+  // return fewer. Get further clusters by passing
+  // [ListClustersResponse.next_page_token][cbws.kubernetes.v1alpha1.ListClustersResponse.next_page_token]
+  // in a subsequent request.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The page token returned in an earlier
+  // [ListClustersResponse.next_page_token][cbws.kubernetes.v1alpha1.ListClustersResponse.next_page_token].
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The fields that take extra time to read and are wanted in the
+  // response, as paths under `clusters.`. See
+  // [GetClusterRequest.read_mask][cbws.kubernetes.v1alpha1.GetClusterRequest.read_mask]
+  // for the paths. Without a mask, every field is read.
+  google.protobuf.FieldMask read_mask = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response to a request to list clusters.
+message ListClustersResponse {
+  // The clusters in the region.
+  repeated Cluster clusters = 1;
+
+  // To retrieve the next page of results, set
+  // [ListClustersRequest.page_token][cbws.kubernetes.v1alpha1.ListClustersRequest.page_token]
+  // to this value. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request to get a cluster.
+message GetClusterRequest {
+  // Required. The resource name of the cluster, such as
+  // `projects/my-project-123/regions/nl-ein/clusters/my-cluster`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "k8s.cbws.cloud/Cluster"}
+  ];
+
+  // Optional. The fields that take extra time to read and are wanted in the
+  // response. Without a mask, every field is read.
+  //
+  // - `version`, `etag`, `control_plane` and `access`, or a field within
+  //   `control_plane` or `access`, read the cluster's configuration. That read
+  //   also fills in `control_plane_logging`.
+  // - `state` reads the state of the cluster.
+  // - `certificate_authority` reads the certificates of the cluster.
+  //
+  // `name`, `parent` and `endpoint` are always returned.
+  google.protobuf.FieldMask read_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The request to update a cluster.
+message UpdateClusterRequest {
+  // Required. The cluster to update, named by its `name`. Set its `etag` to
+  // have the request refused if the cluster changed since you read it.
+  Cluster cluster = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. The fields to update. Without a mask, only `version` is
+  // updated. These paths are accepted:
+  //
+  // - `version`;
+  // - `control_plane_logging` or `control_plane_logging.components`;
+  // - a single setting under `control_plane`, such as
+  //   `control_plane.cluster_autoscaler.scale_down_unneeded_time`;
+  // - `access.authentication`, `access.role_bindings`,
+  //   `access.iam_authorization`, `access.public_endpoint` and
+  //   `access.cbws_access`.
+  //
+  // Any other path is refused, including `control_plane`, `access` and
+  // `control_plane.cluster_autoscaler` on their own. Name each setting you
+  // change, so that writing back a cluster you read cannot change a setting
+  // you did not mean to.
+  //
+  // A path under `control_plane` whose field is left unset returns that
+  // setting to the CBWS default for the cluster's Kubernetes version. That
+  // default can change between versions, so it is not the same as writing
+  // the current default value.
+  //
+  // A path under `access` whose field is left unset returns that setting to
+  // its default: off for `access.authentication` and
+  // `access.iam_authorization`, on for `access.role_bindings`,
+  // `access.public_endpoint` and `access.cbws_access`.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The metadata of an update cluster operation.
+message UpdateClusterMetadata {
+  // The state of the cluster as the operation last saw it.
+  Cluster.State state = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The cluster being updated.
+  Cluster cluster = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The request to list node pools.
+message ListNodePoolsRequest {
+  // Required. The cluster to list the node pools of, such as
+  // `projects/my-project-123/regions/nl-ein/clusters/my-cluster`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {child_type: "k8s.cbws.cloud/NodePool"}
+  ];
+
+  // Optional. The maximum number of node pools to return. The service may
+  // return fewer. Get further node pools by passing
+  // [ListNodePoolsResponse.next_page_token][cbws.kubernetes.v1alpha1.ListNodePoolsResponse.next_page_token]
+  // in a subsequent request.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The page token returned in an earlier
+  // [ListNodePoolsResponse.next_page_token][cbws.kubernetes.v1alpha1.ListNodePoolsResponse.next_page_token].
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The fields that take extra time to read and are wanted in the
+  // response, as paths under `node_pools.`. See
+  // [GetNodePoolRequest.read_mask][cbws.kubernetes.v1alpha1.GetNodePoolRequest.read_mask]
+  // for the paths. Without a mask, every field is read.
+  google.protobuf.FieldMask read_mask = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response to a request to list node pools.
+message ListNodePoolsResponse {
+  // The node pools of the cluster.
+  repeated NodePool node_pools = 1;
+
+  // To retrieve the next page of results, set
+  // [ListNodePoolsRequest.page_token][cbws.kubernetes.v1alpha1.ListNodePoolsRequest.page_token]
+  // to this value. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request to get a node pool.
+message GetNodePoolRequest {
+  // Required. The resource name of the node pool, such as
+  // `projects/my-project-123/regions/nl-ein/clusters/my-cluster/nodePools/workers`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "k8s.cbws.cloud/NodePool"}
+  ];
+
+  // Optional. The fields that take extra time to read and are wanted in the
+  // response. `state` and `node_status`, or a field within `node_status`,
+  // read the live state of the pool's nodes. The other fields are always
+  // returned. Without a mask, every field is read.
+  google.protobuf.FieldMask read_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The request to create a node pool.
+message CreateNodePoolRequest {
+  // Required. The cluster to create the node pool in, such as
+  // `projects/my-project-123/regions/nl-ein/clusters/my-cluster`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {child_type: "k8s.cbws.cloud/NodePool"}
+  ];
+
+  // Required. The id of the node pool, which becomes the last segment of its
+  // name. It contains lowercase letters, digits and hyphens, starts and ends
+  // with a letter or a digit, and is at most 40 characters.
+  string node_pool_id = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The node pool to create.
+  NodePool node_pool = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The metadata of a create node pool operation.
+message CreateNodePoolMetadata {
+  // The state of the node pool as the operation last saw it.
+  NodePool.State state = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The node pool being created.
+  NodePool node_pool = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The request to update a node pool.
+message UpdateNodePoolRequest {
+  // Required. The node pool to update, named by its `name`. Set its `etag` to
+  // have the request refused if the pool changed since you read it.
+  NodePool node_pool = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The fields to update. These paths are accepted:
+  // `machine_type`, `node_count`, `version`, `service_account`,
+  // `autoscaling`, `autoscaling.enabled`, `autoscaling.min_node_count` and
+  // `autoscaling.max_node_count`. Any other path is refused.
+  //
+  // `autoscaling` replaces the whole block, so a field of it left unset is
+  // written as its zero value. A path under `autoscaling` changes only that
+  // field and keeps the others, so you can change one bound without reading
+  // the pool first. The bounds are checked as they are after the change. A
+  // mask that names both `autoscaling` and a field under it is refused.
+  //
+  // `service_account` named with an empty value removes the pool's service
+  // account.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The metadata of an update node pool operation.
+message UpdateNodePoolMetadata {
+  // The state of the node pool as the operation last saw it.
+  NodePool.State state = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The node pool being updated.
+  NodePool node_pool = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The request to delete a node pool.
+message DeleteNodePoolRequest {
+  // Required. The resource name of the node pool, such as
+  // `projects/my-project-123/regions/nl-ein/clusters/my-cluster/nodePools/workers`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "k8s.cbws.cloud/NodePool"}
+  ];
+}
+
+// The metadata of a delete node pool operation.
+message DeleteNodePoolMetadata {
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The resource name of the node pool being deleted.
+  string target = 3 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.resource_reference) = {type: "k8s.cbws.cloud/NodePool"}
+  ];
+}
+
+// The request to list nodes.
+message ListNodesRequest {
+  // Required. The node pool to list the nodes of, such as
+  // `projects/my-project-123/regions/nl-ein/clusters/my-cluster/nodePools/workers`.
+  //
+  // Use `-` as the node pool to list the nodes of every pool in the cluster,
+  // for example to find an unready node without knowing its pool.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {child_type: "k8s.cbws.cloud/Node"}
+  ];
+
+  // Optional. The maximum number of nodes to return. The service may return
+  // fewer. Get further nodes by passing
+  // [ListNodesResponse.next_page_token][cbws.kubernetes.v1alpha1.ListNodesResponse.next_page_token]
+  // in a subsequent request.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The page token returned in an earlier
+  // [ListNodesResponse.next_page_token][cbws.kubernetes.v1alpha1.ListNodesResponse.next_page_token].
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The fields that take extra time to read and are wanted in the
+  // response, as paths under `nodes.`. See
+  // [GetNodeRequest.read_mask][cbws.kubernetes.v1alpha1.GetNodeRequest.read_mask]
+  // for the paths. Without a mask, every field is read.
+  google.protobuf.FieldMask read_mask = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response to a request to list nodes.
+message ListNodesResponse {
+  // The nodes of the node pool.
+  repeated Node nodes = 1;
+
+  // To retrieve the next page of results, set
+  // [ListNodesRequest.page_token][cbws.kubernetes.v1alpha1.ListNodesRequest.page_token]
+  // to this value. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request to get a node.
+message GetNodeRequest {
+  // Required. The resource name of the node, such as
+  // `projects/my-project-123/regions/nl-ein/clusters/my-cluster/nodePools/workers/nodes/my-cluster-workers-9j5pg-dwbmk`.
+  //
+  // Use `-` as the node pool to find the node in whichever pool holds it. The
+  // node is returned under the pool that holds it.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "k8s.cbws.cloud/Node"}
+  ];
+
+  // Optional. The fields that take extra time to read and are wanted in the
+  // response: `node_status` and `scheduling`, or a field within them. The
+  // other fields are always returned. Without a mask, every field is read.
+  google.protobuf.FieldMask read_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}

@@ -1,0 +1,490 @@
+syntax = "proto3";
+
+package cbws.kubernetes.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/duration.proto";
+
+// A Kubernetes cluster. CBWS runs its control plane; its nodes are in node
+// pools.
+message Cluster {
+  option (google.api.resource) = {
+    type: "k8s.cbws.cloud/Cluster"
+    pattern: ["projects/{project}/regions/{region}/clusters/{name}"]
+  };
+
+  // The resource name of the cluster, such as
+  // `projects/my-project/regions/nl-ein/clusters/some-cluster`.
+  string name = 1 [(google.api.field_behavior) = IMMUTABLE];
+
+  // The project that holds the cluster, such as `projects/my-project`.
+  string parent = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The URL of the cluster's Kubernetes API server, such as
+  // `https://my-project-some-cluster.nl-ein.k8s.cbws.cloud:6443`.
+  string endpoint = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The URL of the cluster's Kubernetes API server on the project's VPC, such as
+  // `https://100.127.127.6:6443`. Only an address in the VPC can reach it.
+  //
+  // It answers whatever
+  // [public_endpoint][cbws.kubernetes.v1alpha1.Cluster.Access.public_endpoint] holds, so a
+  // client in the VPC can use it to keep traffic off the internet. With the public endpoint
+  // off, it is the only direct route to the API server.
+  string private_endpoint = 16 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The Kubernetes version of the control plane, as major.minor.patch.
+  //
+  // Kubernetes can be upgraded one minor version at a time and cannot be downgraded, so a
+  // change to this field is accepted only if it moves forwards by at most one minor version.
+  // To reach a later version, upgrade one minor version at a time.
+  string version = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // The current version of the cluster's configuration, for optimistic concurrency. Set it on
+  // update to have the request refused if the cluster changed since you read it. A cluster can
+  // also change outside this API, for example during maintenance by CBWS.
+  string etag = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // The certificates to verify the cluster's API server certificate against.
+  //
+  // Absent when the API server presents a certificate that chains to a publicly trusted root.
+  // Then verify it the way you verify any other HTTPS endpoint, against the system roots. Never
+  // skip verification because this field is absent.
+  CertificateAuthority certificate_authority = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The state of the cluster. Unset when the request's read mask leaves out `state`.
+  State state = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The state of a cluster. It says whether the cluster can be used, not which part of it is
+  // changing.
+  enum State {
+    // The state was not read or is not known.
+    STATE_UNSPECIFIED = 0;
+
+    // Created, but not yet usable. The control plane is not serving.
+    STATE_PROVISIONING = 1;
+
+    // Serving, with no change in progress.
+    STATE_ACTIVE = 2;
+
+    // Serving, while a change to the cluster is still rolling out. A cluster being upgraded
+    // continues to serve its API and its workloads throughout.
+    //
+    // A change made outside this API, for example during maintenance by CBWS, also shows as
+    // this state. To follow a change you made, follow the operation it returned rather than
+    // this field.
+    STATE_RECONCILING = 3;
+
+    // Being deleted. The cluster is no longer usable and cannot return to STATE_ACTIVE.
+    STATE_DELETING = 4;
+
+    // A change did not complete and will not complete on its own. The cluster still exists and
+    // still holds its resources, so it must be repaired or deleted.
+    STATE_FAILED = 5;
+  }
+
+  // Settings of the programs that run the cluster's control plane. It describes the cluster's
+  // own components, not the workloads that run on it.
+  //
+  // Left unset on create, the cluster runs the CBWS defaults for its Kubernetes version.
+  //
+  // A response carries only the settings the cluster has been given a value for. A setting
+  // absent from a response follows the default, which is not necessarily off or zero. A
+  // cluster that sets nothing returns an empty message. The defaults for a Kubernetes version
+  // cannot be read from a cluster.
+  ControlPlane control_plane = 12 [(google.api.field_behavior) = OPTIONAL];
+
+  // Which of the cluster's control plane components have their logs collected into the
+  // project's logs.
+  //
+  // Collecting logs does not change how the components run, so changing this does not replace
+  // the control plane.
+  ControlPlaneLogging control_plane_logging = 14 [(google.api.field_behavior) = OPTIONAL];
+
+  // Whether users and service accounts sign in to this cluster with their CBWS identity, and
+  // what they may do once they are in.
+  //
+  // What a change costs depends on the setting: some replace the control plane and some do
+  // not. Each field below says which.
+  Access access = 15 [(google.api.field_behavior) = OPTIONAL];
+
+  // Settings of the programs that run a cluster's control plane.
+  //
+  // A setting is offered for the Kubernetes versions whose components support it. When a
+  // later version withdraws a setting, the setting is first marked deprecated, then refused
+  // for clusters at that version, and only then removed. The value a cluster already holds
+  // is reported until the setting is removed.
+  //
+  // Every field below is optional on create and may be named in
+  // [UpdateClusterRequest.update_mask][cbws.kubernetes.v1alpha1.UpdateClusterRequest.update_mask].
+  // A field marked IMMUTABLE can be set on create and never changed after it. Naming a path in
+  // the update mask while leaving the field unset returns that setting to the CBWS default for
+  // the cluster's Kubernetes version.
+  //
+  // The bounds given in the field comments below are checked when a value is written. A value
+  // outside them is refused, not clamped.
+  message ControlPlane {
+    reserved 1 to 4;
+
+    // How the cluster decides to add and remove nodes.
+    //
+    // This is one setting for the whole cluster. How far an individual pool may grow or
+    // shrink is [NodePool.autoscaling][cbws.kubernetes.v1alpha1.NodePool.autoscaling] and is
+    // set per pool.
+    ClusterAutoscaler cluster_autoscaler = 5 [(google.api.field_behavior) = OPTIONAL];
+
+    // How the component that adds and removes nodes behaves across the whole cluster.
+    //
+    // Scaling up is driven by Pods that cannot be scheduled and cannot be tuned: a Pod that
+    // does not fit causes a node to be added as soon as it is seen. The settings here are
+    // about scaling down: whether a node that is doing little now will be needed again soon.
+    message ClusterAutoscaler {
+      // How long a node must be a candidate for removal before it is removed.
+      //
+      // A node becomes a candidate when its utilization is below
+      // scale_down_utilization_threshold and its Pods can run elsewhere. A higher value
+      // keeps idle capacity for longer, and removes fewer nodes that are needed again soon.
+      //
+      // Between 1m and 1h. Defaults to 10m.
+      google.protobuf.Duration scale_down_unneeded_time = 1 [(google.api.field_behavior) = OPTIONAL];
+
+      // How long after a node is added before any node may be removed.
+      //
+      // It stops removal across the whole cluster, not only for the node that was added,
+      // so work that arrives in waves keeps its capacity between the waves.
+      //
+      // Between 1m and 1h. Defaults to 10m.
+      google.protobuf.Duration scale_down_delay_after_add = 2 [(google.api.field_behavior) = OPTIONAL];
+
+      // The fraction of a node's capacity, requested by its Pods, below which the node is
+      // under-utilized, as a value between 0 and 0.9.
+      //
+      // It is measured against the CPU and memory the Pods on the node request, not against
+      // what they use, so a node full of Pods that request more than they use is not
+      // under-utilized. Zero means no node is ever under-utilized, so a node is removed only
+      // when it is empty.
+      //
+      // Defaults to 0.5.
+      optional double scale_down_utilization_threshold = 3 [(google.api.field_behavior) = OPTIONAL];
+
+      // Which node pool to grow when more than one pool could take the Pods that are
+      // waiting.
+      //
+      // Unset uses the default rule of the autoscaler version that the cluster's Kubernetes
+      // version runs. Set it if your cluster depends on a particular rule.
+      Expander expander = 4 [(google.api.field_behavior) = OPTIONAL];
+
+      // How long the cluster waits for a node's Pods to shut down before the node is
+      // removed anyway.
+      //
+      // A Pod that has not finished by then is stopped, so this limits how long a workload
+      // can delay a scale-down. Zero means Pods are not waited for.
+      //
+      // Up to 1h, in whole seconds. Defaults to 10m.
+      google.protobuf.Duration max_graceful_termination = 5 [(google.api.field_behavior) = OPTIONAL];
+
+      // How long after a node is removed before any node may be removed again.
+      //
+      // Unset adds no delay beyond the interval at which CBWS examines the cluster. Up to 1h.
+      google.protobuf.Duration scale_down_delay_after_delete = 6 [(google.api.field_behavior) = OPTIONAL];
+
+      // How long after a failed removal before any node may be removed again.
+      //
+      // A removal fails when a node cannot be drained in the time allowed, so this is how
+      // often the cluster tries again. Up to 1h. Defaults to 3m.
+      google.protobuf.Duration scale_down_delay_after_failure = 7 [(google.api.field_behavior) = OPTIONAL];
+
+      // How long a node that is not ready may remain before it is removed.
+      //
+      // It applies to nodes that came up and stopped working, not to healthy idle nodes. It
+      // sets how long a node gets to recover against how long the cluster keeps capacity it
+      // cannot schedule on. Between 1m and 2h. Defaults to 20m.
+      google.protobuf.Duration scale_down_unready_time = 8 [(google.api.field_behavior) = OPTIONAL];
+
+      // Whether a node running a Pod with local storage is kept.
+      //
+      // True, the default, means a node with any Pod that has an emptyDir or hostPath volume
+      // is never removed, because removing it destroys data that is stored nowhere else. It
+      // is the most frequent reason a cluster does not scale down. Setting it false lets such
+      // Pods be evicted, and their data is lost.
+      optional bool skip_nodes_with_local_storage = 9 [(google.api.field_behavior) = OPTIONAL];
+
+      // Whether a node running a Pod from kube-system is kept.
+      //
+      // True, the default, means a kube-system Pod without a disruption budget keeps its
+      // node for as long as it runs. Setting it false lets such a node be removed, so a
+      // kube-system workload that cannot tolerate eviction needs its own disruption budget.
+      optional bool skip_nodes_with_system_pods = 10 [(google.api.field_behavior) = OPTIONAL];
+
+      // Whether the resources that DaemonSet Pods request are left out of a node's
+      // utilization.
+      //
+      // False, the default, counts them, so a node that runs only DaemonSets can still look
+      // used and stay. True measures only the workloads scheduled onto the node, which is
+      // usually what
+      // [scale_down_utilization_threshold][cbws.kubernetes.v1alpha1.Cluster.ControlPlane.ClusterAutoscaler.scale_down_utilization_threshold]
+      // is meant to measure.
+      optional bool ignore_daemonsets_utilization = 11 [(google.api.field_behavior) = OPTIONAL];
+
+      // How long a node gets to register with the cluster before the attempt is stopped
+      // and the machine removed.
+      //
+      // It limits how long a pool that cannot produce a working node keeps trying. Set it
+      // from how long a machine takes to build and reach the network. Between 1m and 2h.
+      // Defaults to 15m.
+      google.protobuf.Duration max_node_provision_time = 12 [(google.api.field_behavior) = OPTIONAL];
+
+      // How long a Pod must be unschedulable before it can cause a node to be added.
+      //
+      // Zero, the default, adds capacity as soon as a Pod cannot be placed. A higher value
+      // suits work that arrives in short bursts, and delays every other workload that needs
+      // a new node by the same time. Up to 1h.
+      google.protobuf.Duration new_pod_scale_up_delay = 13 [(google.api.field_behavior) = OPTIONAL];
+
+      // The rule for choosing between node pools that could each take the Pods that are
+      // waiting. It has no effect when only one pool can.
+      enum Expander {
+        // Not set. The autoscaler's default rule applies.
+        EXPANDER_UNSPECIFIED = 0;
+
+        // Choose a pool at random. It spreads growth across pools without regard to fit.
+        EXPANDER_RANDOM = 1;
+
+        // Choose the pool that leaves the least unused CPU and memory once the waiting
+        // Pods are placed. Best where pools differ mainly in machine type.
+        EXPANDER_LEAST_WASTE = 2;
+
+        // Choose the pool that lets the most waiting Pods be scheduled. Best where pools
+        // differ mainly in what they are allowed to run.
+        EXPANDER_MOST_PODS = 3;
+
+        // Choose the pool with the highest priority, read from a ConfigMap inside the
+        // cluster. You define the order in that ConfigMap, not in this API.
+        EXPANDER_PRIORITY = 4;
+      }
+    }
+  }
+
+  // Which control plane components have their logs collected into the project's logs.
+  //
+  // A component named here has its logs filed under `k8s.cbws.cloud:{component}` in the
+  // cluster's project. Read them with the logging API like any other log. They are kept for as
+  // long as the project keeps logs, and billed the same way, so choose the components by how
+  // much they log as well as by what you need to see.
+  //
+  // An empty list collects nothing, which is the default.
+  //
+  // Collection does not change how a component runs, and the control plane is not replaced.
+  // Removing a component from the list stops its collection but does not remove the entries
+  // already written.
+  //
+  // The content of a log line is the component's own. CBWS adds which cluster, region and
+  // component a line came from, and carries the line itself unchanged. The format and meaning
+  // of a line can change between Kubernetes versions.
+  message ControlPlaneLogging {
+    // The components whose logs are collected, in no particular order. Naming one twice is
+    // the same as naming it once.
+    //
+    // Setting this replaces the list rather than adding to it, so send every component you
+    // want collected. Naming this field in an update mask while leaving it unset collects
+    // nothing.
+    repeated Component components = 1 [(google.api.field_behavior) = OPTIONAL];
+
+    // A control plane component whose logs can be collected.
+    //
+    // Components that run on your own nodes are not here: their logs can already be read
+    // from inside the cluster.
+    enum Component {
+      // Not a component. Refused when written.
+      COMPONENT_UNSPECIFIED = 0;
+
+      // The API server. Every request to the cluster passes through it, so it explains an
+      // authentication or admission failure.
+      COMPONENT_KUBE_APISERVER = 1;
+
+      // The controllers that reconcile built-in objects. It says why a Deployment,
+      // ReplicaSet or endpoint is not converging.
+      COMPONENT_KUBE_CONTROLLER_MANAGER = 2;
+
+      // The scheduler. It is the only record of why a Pod is not placed on any node.
+      COMPONENT_KUBE_SCHEDULER = 3;
+
+      // The autoscaler. It is the only record of why a node pool did or did not grow or
+      // shrink. Its bounds are [NodePool.autoscaling][cbws.kubernetes.v1alpha1.NodePool.autoscaling]
+      // and its behaviour is
+      // [ControlPlane.cluster_autoscaler][cbws.kubernetes.v1alpha1.Cluster.ControlPlane.cluster_autoscaler].
+      COMPONENT_CLUSTER_AUTOSCALER = 4;
+
+      // The tunnel the API server reaches nodes through, which every `kubectl exec`, `logs`
+      // and `port-forward` uses. It explains why those hang, which nothing inside the
+      // cluster can. It logs the most of these components: very little while the control
+      // plane runs, and thousands of lines each time it starts.
+      COMPONENT_KONNECTIVITY_SERVER = 5;
+    }
+  }
+
+  // Whether this cluster accepts CBWS identities, and how much of what they may do is decided
+  // outside the cluster.
+  //
+  // A user or a service account signs in with a CBWS access token. What they may do on the
+  // cluster comes from their IAM bindings on it, through one of the permissions
+  // `k8s.cbws.cloud/Cluster/clusterAdminAccess`, `k8s.cbws.cloud/Cluster/editAccess` and
+  // `k8s.cbws.cloud/Cluster/viewAccess`. A binding on the project applies to every cluster in
+  // it. A binding on a cluster applies only to that cluster.
+  //
+  // At sign-in, these permissions become the Kubernetes groups `cbws:cluster-admin`,
+  // `cbws:edit` and `cbws:view`, and those groups are all that reaches the cluster. They add
+  // up and have no order: a principal that holds two of them is in both groups, and the cluster
+  // grants the union. No group outside the `cbws:` prefix is asserted.
+  //
+  // [iam_authorization][cbws.kubernetes.v1alpha1.Cluster.Access.iam_authorization] requires
+  // [authentication][cbws.kubernetes.v1alpha1.Cluster.Access.authentication]. A request that
+  // turns on iam_authorization without authentication is refused.
+  //
+  // It also decides the routes a request can take to the API server: directly over the
+  // internet, through the platform, or only from the project's VPC.
+  //
+  // A read returns every setting, each with the value in force, so you do not need to know the
+  // defaults. A cluster that has never set them reads as authentication off, role_bindings on,
+  // iam_authorization off, public_endpoint on and cbws_access on. A read does not tell a default
+  // value from the same value set explicitly. On an update, a setting that the update mask does
+  // not name stays as it is.
+  message Access {
+    // Whether a user or service account can sign in to this cluster with their CBWS identity.
+    //
+    // False, the default, means the only way in is a credential the cluster issued itself,
+    // which IAM does not govern or revoke.
+    //
+    // True means the API server accepts a CBWS access token. The principal gets the groups
+    // that their IAM bindings on this cluster grant. A principal with none of the permissions
+    // is refused.
+    //
+    // Only a token that no other authenticator recognises is checked against CBWS. Service
+    // account tokens and client certificates of the cluster work as before, so workloads in
+    // the cluster do not depend on this, and a cluster that cannot reach CBWS loses only
+    // sign-in with a CBWS identity.
+    //
+    // Changing this replaces the control plane.
+    optional bool authentication = 1 [(google.api.field_behavior) = OPTIONAL];
+
+    // Whether CBWS installs bindings for the access groups, or the cluster binds them itself.
+    //
+    // True, the default, installs one ClusterRoleBinding per group, each binding the group to
+    // the built-in ClusterRole of the same name: `cbws:cluster-admin` to `cluster-admin`,
+    // `cbws:edit` to `edit` and `cbws:view` to `view`. They are cluster-scoped, so each
+    // applies in every namespace, `kube-system` included.
+    //
+    // This applies while
+    // [authentication][cbws.kubernetes.v1alpha1.Cluster.Access.authentication] is on. With
+    // authentication off, no groups are asserted and no bindings are installed, whatever this
+    // holds.
+    //
+    // False installs none of them. The groups still arrive on every request and grant nothing
+    // until you bind them to roles of your choice. A cluster that turns this off and binds
+    // nothing lets every CBWS identity sign in but not act.
+    //
+    // Know what the edit group reaches before you grant it. The built-in `edit` role
+    // includes `secrets` with get, list, watch, create, update and delete; `serviceaccounts`,
+    // including `impersonate`; and create on `serviceaccounts/token`, in every namespace.
+    // Each of these can lead to more access: reading the credentials the cluster holds,
+    // acting as a ServiceAccount, or creating a token for one reaches whatever those
+    // identities are bound to. Do not rely on the edit group as a boundary below the admin
+    // group. If you need one, turn this off and bind `cbws:edit` to a role of your own.
+    //
+    // The built-in roles reach a custom resource only where the software that installed the
+    // CRD also installed a ClusterRole labelled `rbac.authorization.k8s.io/aggregate-to-edit`
+    // or `-to-view`. Not all software does, so a principal in the edit group may be able to
+    // edit a Deployment but not see that a custom resource exists.
+    //
+    // This writes objects inside the cluster, so changing it does not replace the control
+    // plane.
+    optional bool role_bindings = 2 [(google.api.field_behavior) = OPTIONAL];
+
+    // Whether IAM is added as an authorizer, next to the cluster's own rules.
+    //
+    // False, the default, leaves every decision to the cluster's RBAC, based on the groups a
+    // principal arrives with. True adds IAM as an authorizer that is asked after RBAC.
+    // Authorizers are asked in order and the first allow wins, so a request that RBAC already
+    // allows never reaches IAM. This can only widen what a principal may do, never narrow a
+    // grant the cluster made.
+    //
+    // With it, a refusal names the permission that was missing, and IAM records a decision,
+    // like every other IAM check, for each request it is asked about. That is not a record of
+    // everything the cluster refused. A request RBAC allows never reaches IAM. The API server
+    // caches an answer for five minutes when it allowed and thirty seconds when it did not, so
+    // a repeat of the same request in that time is not asked again. And when IAM cannot be
+    // reached, no decision is recorded.
+    //
+    // It requires authentication: an authorizer is only asked about a principal that an
+    // authenticator accepted. Setting it without authentication is refused.
+    //
+    // Set together with role_bindings false, this is the only thing between a principal and
+    // a refusal. It then requires the admin permission for what the built-in `edit` role
+    // gives away: `secrets`, `serviceaccounts/token`, `impersonate` and anything in
+    // `rbac.authorization.k8s.io`. That combination makes the edit group narrower than the
+    // built-in role, but it has nothing to fall back on: when IAM cannot be reached, a
+    // principal gets `Internal error occurred` on every request, where a cluster with
+    // bindings would still allow what those bindings allow.
+    //
+    // Changing this replaces the control plane.
+    optional bool iam_authorization = 3 [(google.api.field_behavior) = OPTIONAL];
+
+    // Whether the API server can be reached directly over the internet, at
+    // [endpoint][cbws.kubernetes.v1alpha1.Cluster.endpoint].
+    //
+    // True, the default, accepts connections from any address. The API server still
+    // authenticates and authorizes every request, so this decides who can connect, not who
+    // gets in.
+    //
+    // False removes the public route. The API server can then be reached only from the
+    // project's VPC, at
+    // [private_endpoint][cbws.kubernetes.v1alpha1.Cluster.private_endpoint], and through
+    // the platform while [cbws_access][cbws.kubernetes.v1alpha1.Cluster.Access.cbws_access]
+    // is on. A kubeconfig that names the public endpoint stops working, and so does a client
+    // outside the VPC that connects to it directly.
+    //
+    // This changes only the route to the API server, so changing it does not replace the
+    // control plane.
+    optional bool public_endpoint = 4 [(google.api.field_behavior) = OPTIONAL];
+
+    // Whether a request can reach the API server through the platform.
+    //
+    // True, the default, lets the CBWS API proxy a request to the cluster at
+    // `https://k8s.cbws.cloud/proxy/v1alpha1/{name}/{path}`, where `{name}` is the cluster's
+    // resource name and `{path}` the Kubernetes API path, such as `api/v1/namespaces`. The
+    // console, the CLI and any other client with a CBWS access token can use it, and no
+    // client needs a network route to the cluster. Only reads are proxied.
+    //
+    // The platform checks that the caller holds one of the access permissions on the
+    // cluster, then sends the request to the API server with the caller's own token. The
+    // cluster's own rules then decide what the caller sees, the same as on a direct
+    // connection. That needs
+    // [authentication][cbws.kubernetes.v1alpha1.Cluster.Access.authentication]: with
+    // authentication off, the cluster refuses every proxied request.
+    //
+    // The platform does not need the public endpoint for this, so a cluster can turn
+    // [public_endpoint][cbws.kubernetes.v1alpha1.Cluster.Access.public_endpoint] off and
+    // keep this on.
+    //
+    // False refuses every request on this route before it reaches the cluster. Direct
+    // connections are not affected.
+    //
+    // The cluster itself does not change, so changing this does not replace the control
+    // plane.
+    optional bool cbws_access = 5 [(google.api.field_behavior) = OPTIONAL];
+  }
+
+  // The certificates that a connection to [endpoint][cbws.kubernetes.v1alpha1.Cluster.endpoint]
+  // is verified against.
+  //
+  // They identify the cluster to a client and grant no access. A client that does not have
+  // them can reach the API server but cannot tell it apart from anything else on that address.
+  message CertificateAuthority {
+    // The PEM certificates the API server's certificate is verified against.
+    //
+    // There can be more than one while the cluster changes to a new certificate authority.
+    // Trust every certificate here, not only the first.
+    repeated bytes pem = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  }
+}

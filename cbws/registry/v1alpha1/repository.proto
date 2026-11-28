@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package cbws.registry.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+// A repository in a project's registry: the first path segment below the project in every image
+// reference, `nl-ein.registry.cbws.cloud/{project}/{repository}/{image}:{tag}`.
+//
+// A repository is created with CreateRepository and deleted with DeleteRepository, which refuses a
+// repository that still holds images.
+message Repository {
+  option (google.api.resource) = {
+    type: "registry.cbws.cloud/Repository"
+    pattern: ["projects/{project}/regions/{region}/repositories/{repository}"]
+  };
+
+  // Name of the repository in format projects/my-project/regions/nl-ein/repositories/releases.
+  //
+  // The repository part is lowercase letters, digits and hyphens, starts with a letter, ends with a
+  // letter or digit, and is at most 63 characters. It is a segment of every image path in the
+  // repository, so it cannot be changed.
+  string name = 1 [(google.api.field_behavior) = IMMUTABLE];
+
+  // Name of parent resource projects/my-project/regions/nl-ein
+  string parent = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The number of images in the repository.
+  int32 image_count = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the repository was created. For some repositories this is when their earliest image was
+  // pushed.
+  google.protobuf.Timestamp create_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the repository or any of its images last changed: an update to the repository, or a push,
+  // a tag or a deletion in it.
+  google.protobuf.Timestamp update_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // What the repository holds, for people. At most 2048 characters.
+  string description = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Labels for organising repositories.
+  map<string, string> labels = 7 [(google.api.field_behavior) = OPTIONAL];
+
+  // The prefix images in this repository are addressed by, such as
+  // `nl-ein.registry.cbws.cloud/my-project/releases`. An image is this prefix followed by
+  // `/{image}:{tag}`.
+  string uri = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // A system-assigned identifier, unique for every repository ever created. A repository deleted
+  // and created again under the same name gets a new one.
+  string uid = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The repository's current version. Set it on update to have the request refused with ABORTED
+  // when the repository has changed since you read it. DeleteRepository takes it in its own
+  // `etag` field.
+  string etag = 10 [(google.api.field_behavior) = OPTIONAL];
+}

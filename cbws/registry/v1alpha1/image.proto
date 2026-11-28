@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package cbws.registry.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+// An image in a repository: everything pushed under one name,
+// `nl-ein.registry.cbws.cloud/{project}/{repository}/{image}`, whatever its tags.
+//
+// An image name is a single path segment of at most 128 characters: lowercase letters and digits,
+// separated by single dots or by hyphens. It cannot contain underscores or further slashes. What
+// was pushed under it are its manifests.
+message Image {
+  option (google.api.resource) = {
+    type: "registry.cbws.cloud/Image"
+    pattern: ["projects/{project}/regions/{region}/repositories/{repository}/images/{image}"]
+  };
+
+  // Name of the image in format projects/my-project/regions/nl-ein/repositories/releases/images/app
+  string name = 1 [(google.api.field_behavior) = IMMUTABLE];
+
+  // Name of parent resource projects/my-project/regions/nl-ein/repositories/releases
+  string parent = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // What to pull it as, without a tag or digest: nl-ein.registry.cbws.cloud/my-project/releases/app
+  string uri = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The number of manifests pushed to this image and not deleted. A multi-platform image counts
+  // once, as its index, not once per platform.
+  int32 manifest_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // How often any of the image's manifests has been pulled.
+  int64 pull_count = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the image was first pushed.
+  google.protobuf.Timestamp create_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the image last changed, by a push, a tag or a deletion.
+  google.protobuf.Timestamp update_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
