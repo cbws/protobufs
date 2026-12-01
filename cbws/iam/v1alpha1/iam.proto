@@ -12,6 +12,7 @@ import "google/api/field_behavior.proto";
 import "google/api/resource.proto";
 import "google/protobuf/duration.proto";
 import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/cbws/go-cbws-grpc/cbws/iam/v1alpha1";
@@ -59,6 +60,18 @@ service IAMService {
     };
     option (cbws.iam.options.v1alpha1.resource_type) = "ServiceAccount";
     option (cbws.iam.options.v1alpha1.action) = "create";
+  }
+
+  // Updates a service account's display name and description, and returns
+  // the account. Requires `iam.cbws.xyz/ServiceAccount/update` on the
+  // service account.
+  rpc UpdateServiceAccount(UpdateServiceAccountRequest) returns (ServiceAccount) {
+    option (google.api.http) = {
+      patch: "/v1/{service_account.name=projects/*/serviceAccounts/*}"
+      body: "service_account"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "ServiceAccount";
+    option (cbws.iam.options.v1alpha1.action) = "update";
   }
 
   // Deletes a service account and all of its keys. Requires
@@ -249,6 +262,18 @@ message CreateServiceAccountRequest {
   // Optional. The properties of the new service account. Only
   // `display_name` and `description` are read.
   ServiceAccount service_account = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The service account update request.
+message UpdateServiceAccountRequest {
+  // Required. The service account to update, named by its `name`.
+  ServiceAccount service_account = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // The fields to update: `display_name` and `description`. Any other path
+  // is refused with INVALID_ARGUMENT. A named field left empty is cleared.
+  // Without a mask, the fields set in `service_account` are updated and the
+  // others are left unchanged.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The service account delete request.
