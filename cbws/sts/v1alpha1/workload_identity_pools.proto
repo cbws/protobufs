@@ -1,3 +1,317 @@
 syntax = "proto3";
 
 package cbws.sts.v1alpha1;
+
+import "cbws/sts/v1alpha1/workload_identity_pool.proto";
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/field_mask.proto";
+
+// Manages workload identity pools and the providers they trust.
+//
+// A workload identity pool lets workloads outside CBWS, such as CI jobs or
+// pods in a Kubernetes cluster, act as a service account without a key file.
+// A provider names one external token issuer and says which of its tokens the
+// pool accepts. A workload exchanges a token from that issuer at the security
+// token service for a short-lived CBWS token, and then asks IAM for a token of
+// a service account it may impersonate.
+//
+// `{project}` in a request accepts the project's id or its name. Responses
+// name the project by its name, such as `projects/my-project`, as the other
+// CBWS APIs do.
+//
+// Every method checks its permission on the project, and needs
+// `sts.cbws.cloud` enabled on the project.
+service WorkloadIdentityPoolService {
+  option (google.api.default_host) = "sts.cbws.cloud";
+
+  // Lists the workload identity pools of a project, by name. Requires
+  // `sts.cbws.cloud/WorkloadIdentityPool/list` on the project.
+  rpc ListWorkloadIdentityPools(ListWorkloadIdentityPoolsRequest) returns (ListWorkloadIdentityPoolsResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{parent=projects/*}/workloadIdentityPools"};
+    option (google.api.method_signature) = "parent";
+  }
+
+  // Gets a workload identity pool. Requires
+  // `sts.cbws.cloud/WorkloadIdentityPool/get` on the project.
+  rpc GetWorkloadIdentityPool(GetWorkloadIdentityPoolRequest) returns (WorkloadIdentityPool) {
+    option (google.api.http) = {get: "/v1alpha1/{name=projects/*/workloadIdentityPools/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Creates a workload identity pool in a project. Requires
+  // `sts.cbws.cloud/WorkloadIdentityPool/create` on the project.
+  //
+  // A pool trusts nothing until a provider is created in it.
+  rpc CreateWorkloadIdentityPool(CreateWorkloadIdentityPoolRequest) returns (WorkloadIdentityPool) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{parent=projects/*}/workloadIdentityPools"
+      body: "workload_identity_pool"
+    };
+    option (google.api.method_signature) = "parent,workload_identity_pool,workload_identity_pool_id";
+  }
+
+  // Updates a workload identity pool. Requires
+  // `sts.cbws.cloud/WorkloadIdentityPool/update` on the project.
+  rpc UpdateWorkloadIdentityPool(UpdateWorkloadIdentityPoolRequest) returns (WorkloadIdentityPool) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{workload_identity_pool.name=projects/*/workloadIdentityPools/*}"
+      body: "workload_identity_pool"
+    };
+    option (google.api.method_signature) = "workload_identity_pool,update_mask";
+  }
+
+  // Deletes a workload identity pool and returns it in state
+  // `STATE_DELETED`. Requires `sts.cbws.cloud/WorkloadIdentityPool/delete`
+  // on the project.
+  //
+  // No token is exchanged through the pool from then on, whatever the state
+  // of its providers. The pool and its providers are kept, so
+  // [UndeleteWorkloadIdentityPool][cbws.sts.v1alpha1.WorkloadIdentityPoolService.UndeleteWorkloadIdentityPool]
+  // restores it as it was. Its name stays taken while it is kept.
+  rpc DeleteWorkloadIdentityPool(DeleteWorkloadIdentityPoolRequest) returns (WorkloadIdentityPool) {
+    option (google.api.http) = {delete: "/v1alpha1/{name=projects/*/workloadIdentityPools/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Restores a deleted workload identity pool. Requires
+  // `sts.cbws.cloud/WorkloadIdentityPool/undelete` on the project.
+  rpc UndeleteWorkloadIdentityPool(UndeleteWorkloadIdentityPoolRequest) returns (WorkloadIdentityPool) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{name=projects/*/workloadIdentityPools/*}:undelete"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name";
+  }
+
+  // Lists the providers of a workload identity pool, by name. Requires
+  // `sts.cbws.cloud/WorkloadIdentityProvider/list` on the project.
+  rpc ListWorkloadIdentityProviders(ListWorkloadIdentityProvidersRequest) returns (ListWorkloadIdentityProvidersResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{parent=projects/*/workloadIdentityPools/*}/providers"};
+    option (google.api.method_signature) = "parent";
+  }
+
+  // Gets a workload identity provider. Requires
+  // `sts.cbws.cloud/WorkloadIdentityProvider/get` on the project.
+  rpc GetWorkloadIdentityProvider(GetWorkloadIdentityProviderRequest) returns (WorkloadIdentityProvider) {
+    option (google.api.http) = {get: "/v1alpha1/{name=projects/*/workloadIdentityPools/*/providers/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Creates a provider in a workload identity pool. Requires
+  // `sts.cbws.cloud/WorkloadIdentityProvider/create` on the project.
+  rpc CreateWorkloadIdentityProvider(CreateWorkloadIdentityProviderRequest) returns (WorkloadIdentityProvider) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{parent=projects/*/workloadIdentityPools/*}/providers"
+      body: "workload_identity_provider"
+    };
+    option (google.api.method_signature) = "parent,workload_identity_provider,workload_identity_provider_id";
+  }
+
+  // Updates a workload identity provider. Requires
+  // `sts.cbws.cloud/WorkloadIdentityProvider/update` on the project.
+  //
+  // A change applies to the next exchange. Tokens that were already
+  // exchanged stay valid until they expire.
+  rpc UpdateWorkloadIdentityProvider(UpdateWorkloadIdentityProviderRequest) returns (WorkloadIdentityProvider) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{workload_identity_provider.name=projects/*/workloadIdentityPools/*/providers/*}"
+      body: "workload_identity_provider"
+    };
+    option (google.api.method_signature) = "workload_identity_provider,update_mask";
+  }
+
+  // Deletes a workload identity provider and returns it in state
+  // `STATE_DELETED`. Requires
+  // `sts.cbws.cloud/WorkloadIdentityProvider/delete` on the project.
+  //
+  // No token is exchanged through the provider from then on. The provider is
+  // kept, so
+  // [UndeleteWorkloadIdentityProvider][cbws.sts.v1alpha1.WorkloadIdentityPoolService.UndeleteWorkloadIdentityProvider]
+  // restores it as it was. Its name stays taken while it is kept.
+  rpc DeleteWorkloadIdentityProvider(DeleteWorkloadIdentityProviderRequest) returns (WorkloadIdentityProvider) {
+    option (google.api.http) = {delete: "/v1alpha1/{name=projects/*/workloadIdentityPools/*/providers/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Restores a deleted workload identity provider. Requires
+  // `sts.cbws.cloud/WorkloadIdentityProvider/undelete` on the project.
+  rpc UndeleteWorkloadIdentityProvider(UndeleteWorkloadIdentityProviderRequest) returns (WorkloadIdentityProvider) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{name=projects/*/workloadIdentityPools/*/providers/*}:undelete"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name";
+  }
+}
+
+// The request to list the workload identity pools of a project.
+message ListWorkloadIdentityPoolsRequest {
+  // Required. The project, such as `projects/my-project`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Project"}
+  ];
+
+  // Optional. The most pools to return, at most 100. Zero means 50.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The `next_page_token` of the previous page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Whether to list deleted pools too.
+  bool show_deleted = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response with a page of workload identity pools.
+message ListWorkloadIdentityPoolsResponse {
+  // The pools, by name.
+  repeated WorkloadIdentityPool workload_identity_pools = 1;
+
+  // The token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request to get a workload identity pool.
+message GetWorkloadIdentityPoolRequest {
+  // Required. The pool, such as
+  // `projects/my-project/workloadIdentityPools/ci`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "sts.cbws.cloud/WorkloadIdentityPool"}
+  ];
+}
+
+// The request to create a workload identity pool.
+message CreateWorkloadIdentityPoolRequest {
+  // Required. The project, such as `projects/my-project`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Project"}
+  ];
+
+  // Required. The pool to create. Its `name` is ignored.
+  WorkloadIdentityPool workload_identity_pool = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The last part of the pool's name: lower case letters, digits
+  // and hyphens, starting with a letter, at most 63 characters.
+  string workload_identity_pool_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The request to update a workload identity pool.
+message UpdateWorkloadIdentityPoolRequest {
+  // Required. The pool, named by its `name`, with the new values.
+  WorkloadIdentityPool workload_identity_pool = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The fields to update. The only accepted path is
+  // `display_name`.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The request to delete a workload identity pool.
+message DeleteWorkloadIdentityPoolRequest {
+  // Required. The pool, such as
+  // `projects/my-project/workloadIdentityPools/ci`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "sts.cbws.cloud/WorkloadIdentityPool"}
+  ];
+}
+
+// The request to restore a deleted workload identity pool.
+message UndeleteWorkloadIdentityPoolRequest {
+  // Required. The pool, such as
+  // `projects/my-project/workloadIdentityPools/ci`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "sts.cbws.cloud/WorkloadIdentityPool"}
+  ];
+}
+
+// The request to list the providers of a workload identity pool.
+message ListWorkloadIdentityProvidersRequest {
+  // Required. The pool, such as
+  // `projects/my-project/workloadIdentityPools/ci`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "sts.cbws.cloud/WorkloadIdentityPool"}
+  ];
+
+  // Optional. The most providers to return, at most 100. Zero means 50.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The `next_page_token` of the previous page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Whether to list deleted providers too.
+  bool show_deleted = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The response with a page of workload identity providers.
+message ListWorkloadIdentityProvidersResponse {
+  // The providers, by name.
+  repeated WorkloadIdentityProvider workload_identity_providers = 1;
+
+  // The token for the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The request to get a workload identity provider.
+message GetWorkloadIdentityProviderRequest {
+  // Required. The provider, such as
+  // `projects/my-project/workloadIdentityPools/ci/providers/gitlab`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "sts.cbws.cloud/WorkloadIdentityProvider"}
+  ];
+}
+
+// The request to create a workload identity provider.
+message CreateWorkloadIdentityProviderRequest {
+  // Required. The pool, such as
+  // `projects/my-project/workloadIdentityPools/ci`. It must be active.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "sts.cbws.cloud/WorkloadIdentityPool"}
+  ];
+
+  // Required. The provider to create. Its `name` is ignored.
+  WorkloadIdentityProvider workload_identity_provider = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The last part of the provider's name: lower case letters,
+  // digits and hyphens, starting with a letter, at most 63 characters.
+  string workload_identity_provider_id = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The request to update a workload identity provider.
+message UpdateWorkloadIdentityProviderRequest {
+  // Required. The provider, named by its `name`, with the new values.
+  WorkloadIdentityProvider workload_identity_provider = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The fields to update: any of `issuer_uri`,
+  // `allowed_audiences`, `attribute_mapping`, `attribute_condition` and
+  // `jwks_json`. `attribute_mapping` is replaced as a whole.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The request to delete a workload identity provider.
+message DeleteWorkloadIdentityProviderRequest {
+  // Required. The provider, such as
+  // `projects/my-project/workloadIdentityPools/ci/providers/gitlab`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "sts.cbws.cloud/WorkloadIdentityProvider"}
+  ];
+}
+
+// The request to restore a deleted workload identity provider.
+message UndeleteWorkloadIdentityProviderRequest {
+  // Required. The provider, such as
+  // `projects/my-project/workloadIdentityPools/ci/providers/gitlab`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "sts.cbws.cloud/WorkloadIdentityProvider"}
+  ];
+}

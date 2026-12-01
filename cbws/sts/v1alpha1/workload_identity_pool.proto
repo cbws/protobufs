@@ -1,3 +1,138 @@
 syntax = "proto3";
 
 package cbws.sts.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+// A set of external workload identities that may act in a project.
+message WorkloadIdentityPool {
+  option (google.api.resource) = {
+    type: "sts.cbws.cloud/WorkloadIdentityPool"
+    pattern: ["projects/{project}/workloadIdentityPools/{workload_identity_pool}"]
+    plural: "workloadIdentityPools"
+    singular: "workloadIdentityPool"
+  };
+
+  // The state of a pool.
+  enum State {
+    // Not used.
+    STATE_UNSPECIFIED = 0;
+
+    // Tokens are exchanged through the pool's active providers.
+    STATE_ACTIVE = 1;
+
+    // No token is exchanged through the pool. It can be restored.
+    STATE_DELETED = 2;
+  }
+
+  // Identifier. The pool's resource name, such as
+  // `projects/my-project/workloadIdentityPools/ci`.
+  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+
+  // Optional. A name for people, at most 64 characters.
+  string display_name = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Output only. The state of the pool.
+  State state = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. When the pool was created.
+  google.protobuf.Timestamp create_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. When the pool last changed.
+  google.protobuf.Timestamp update_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. When the pool was deleted. Unset unless the state is
+  // `STATE_DELETED`.
+  google.protobuf.Timestamp delete_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// An external token issuer that a workload identity pool trusts, and the
+// rules for the tokens it accepts from it.
+message WorkloadIdentityProvider {
+  option (google.api.resource) = {
+    type: "sts.cbws.cloud/WorkloadIdentityProvider"
+    pattern: ["projects/{project}/workloadIdentityPools/{workload_identity_pool}/providers/{provider}"]
+    plural: "workloadIdentityProviders"
+    singular: "workloadIdentityProvider"
+  };
+
+  // The state of a provider.
+  enum State {
+    // Not used.
+    STATE_UNSPECIFIED = 0;
+
+    // Tokens are exchanged through the provider while its pool is active.
+    STATE_ACTIVE = 1;
+
+    // No token is exchanged through the provider. It can be restored.
+    STATE_DELETED = 2;
+  }
+
+  // Identifier. The provider's resource name, such as
+  // `projects/my-project/workloadIdentityPools/ci/providers/gitlab`.
+  string name = 1 [(google.api.field_behavior) = IDENTIFIER];
+
+  // Required. The issuer, which the `iss` claim of a token must equal
+  // exactly. An `https` URL without a query or fragment, at most 255
+  // characters.
+  string issuer_uri = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. The values one of which the `aud` claim of a token must hold.
+  // Empty means the provider's resource name, with the project named by its
+  // id or by its name.
+  repeated string allowed_audiences = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Required. How the claims of a token become the attributes of the
+  // workload identity.
+  AttributeMapping attribute_mapping = 4 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. A CEL expression over the token's claims, read as the map
+  // `assertion`. A token for which it is false is refused. Empty accepts
+  // every token the issuer signed.
+  string attribute_condition = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The issuer's JSON Web Key Set, holding only public signing
+  // keys, at most 64 KiB. Tokens are verified against these keys, which are
+  // then not discovered, so keep them current when the issuer rotates. Set it
+  // for an issuer whose keys cannot be fetched, such as a cluster whose API
+  // server endpoint is closed. Empty means the keys are discovered from
+  // `issuer_uri` through OpenID Connect discovery, where the service discovers
+  // keys; where it does not, a provider without a key set is refused.
+  string jwks_json = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Output only. The state of the provider.
+  State state = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. When the provider was created.
+  google.protobuf.Timestamp create_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. When the provider last changed.
+  google.protobuf.Timestamp update_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. When the provider was deleted. Unset unless the state is
+  // `STATE_DELETED`.
+  google.protobuf.Timestamp delete_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// CEL expressions that turn the claims of a token into the attributes of a
+// workload identity. Each reads the claims as the map `assertion`, such as
+// `assertion.sub`. Each expression is at most 2048 characters.
+message AttributeMapping {
+  // Required. The identity's subject within the pool, which must be stable
+  // for the workload, such as `assertion.sub`. At most 255 characters.
+  string subject = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. A name for people.
+  string display_name = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. A list of groups the identity is in.
+  string groups = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Further attributes, by name, at most 50. A name is lower case
+  // letters, digits and underscores, and starts with a letter or an
+  // underscore. The exchanged token carries them, so that a condition can
+  // use them later.
+  map<string, string> attributes = 4 [(google.api.field_behavior) = OPTIONAL];
+}
