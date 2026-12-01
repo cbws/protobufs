@@ -188,31 +188,4 @@ message NodePool {
   //
   // Setting, changing or clearing it replaces every node in the pool.
   string service_account = 13 [(google.api.field_behavior) = OPTIONAL];
-
-  // How the compute agent runs on a pool's nodes.
-  message ComputeAgent {
-    // Whether the pool's nodes run the agent. The other fields are refused while it is off,
-    // since they would have no effect.
-    bool enabled = 1 [(google.api.field_behavior) = OPTIONAL];
-
-    // The features of the agent to switch off. Every feature is on unless named here.
-    repeated Feature disabled_features = 2 [(google.api.field_behavior) = OPTIONAL];
-
-    // A feature of the agent that can be switched off.
-    enum Feature {
-      // Not a feature. Refused.
-      FEATURE_UNSPECIFIED = 0;
-
-      // Running commands on the node, which logging in to it through the agent needs.
-      FEATURE_EXEC = 1;
-
-      // Forwarding connections to ports on the node's loopback.
-      FEATURE_FORWARD = 2;
-    }
-
-    // Whether the agent sends the node's journal and kernel log to the logging of the
-    // cluster's project, as the pool's service account. Off unless set, and refused while the
-    // pool has no service account, since the node would have no identity to send them as.
-    bool machine_logs = 3 [(google.api.field_behavior) = OPTIONAL];
-  }
 }
