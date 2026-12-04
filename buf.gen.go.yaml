@@ -9,6 +9,9 @@ managed:
   enabled: true
   override:
     - file_option: go_package
+      path: cbws/billing/v1alpha1
+      value: go.cbws.cloud/api/billing/v1alpha1
+    - file_option: go_package
       path: cbws/compute/v1alpha1
       value: go.cbws.cloud/api/compute/v1alpha1
     - file_option: go_package
