@@ -99,6 +99,24 @@ service IAMService {
     option (cbws.iam.options.v1alpha1.action) = "generateAccessToken";
   }
 
+  // Generates an OpenID Connect ID token for a service account, which proves
+  // the account's identity to a verifier outside CBWS. The token is signed by
+  // `https://accounts.cbws.cloud/`, and a verifier checks it against that
+  // issuer's OIDC discovery document. It does not let its holder call CBWS
+  // APIs as the account.
+  //
+  // Requires `iam.cbws.xyz/ServiceAccount/generateIdToken` on the service
+  // account, unless the caller is that service account.
+  rpc GenerateIdToken(GenerateIdTokenRequest) returns (GenerateIdTokenResponse) {
+    option (google.api.http) = {
+      post: "/v1/{name=projects/*/serviceAccounts/*}:generateIdToken"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name,delegates,audience,include_email";
+    option (cbws.iam.options.v1alpha1.resource_type) = "ServiceAccount";
+    option (cbws.iam.options.v1alpha1.action) = "generateIdToken";
+  }
+
   // Signs a JWT with one of the service account's system-managed keys, so
   // that it verifies against the account's published key set. Requires
   // `iam.cbws.xyz/ServiceAccount/signJwt` on the service account.
@@ -371,6 +389,44 @@ message GenerateAccessTokenResponse {
   // The unique identifier (`jti`) of the generated access token, for audit
   // correlation.
   string token_id = 4;
+}
+
+// The ID token request.
+message GenerateIdTokenRequest {
+  // Required. The resource name of the service account, in the form
+  // `projects/{project}/serviceAccounts/{email}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "iam.cbws.xyz/ServiceAccount"}
+  ];
+
+  // Optional. The service accounts to delegate through, in order, each in the
+  // form `projects/-/serviceAccounts/{email_or_unique_id}`, and at most 10
+  // of them. The caller needs `iam.cbws.xyz/ServiceAccount/generateAccessToken`
+  // on the first, each delegate needs it on the next, and the last needs
+  // `iam.cbws.xyz/ServiceAccount/generateIdToken` on `name`.
+  repeated string delegates = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Required. The audience the token is for, which becomes its `aud` claim.
+  string audience = 3 [(google.api.field_behavior) = REQUIRED];
+
+  // Whether the token carries the service account's email address in its
+  // `email` claim, with `email_verified` set to true.
+  bool include_email = 4;
+}
+
+// The ID token response.
+message GenerateIdTokenResponse {
+  // The ID token, a JWT in compact serialization.
+  string token = 1;
+
+  // When the token expires. Read the lifetime from here or from the token's
+  // `exp` claim, rather than assume one.
+  google.protobuf.Timestamp expire_time = 2;
+
+  // The unique identifier (`jti`) of the generated ID token, for audit
+  // correlation.
+  string token_id = 3;
 }
 
 // The JWT signing request.
