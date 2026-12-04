@@ -1,39 +1,3 @@
 syntax = "proto3";
 
 package cbws.billing.v1alpha1;
-
-import "google/api/field_behavior.proto";
-import "google/type/money.proto";
-
-// How usage of a metric becomes an amount: usage is converted from the metric's unit into the
-// pricing unit, and each pricing unit costs the unit price of the tier it falls in.
-//
-// Units use the grammar of a service config metric's unit: a subset of UCUM such as "h",
-// "GiBy.h" or "k{request}".
-message PricingExpression {
-  // Required. The unit a customer pays for, such as "h" for an hour or "k{request}" for a
-  // thousand requests.
-  string pricing_unit = 1 [(google.api.field_behavior) = REQUIRED];
-
-  // Required. How many units of the metric make one pricing unit. Greater than zero. For a metric
-  // in "{request}" priced per "k{request}" this is 1000.
-  double conversion_factor = 2 [(google.api.field_behavior) = REQUIRED];
-
-  // Required. The tiers, ordered by start amount. The first tier starts at 0. A price has exactly
-  // one tier for now.
-  repeated TierRate tiers = 3 [(google.api.field_behavior) = REQUIRED];
-
-  // The unit of the product's metric this expression converts from, taken from the service's
-  // config when the price was created. Usage reported under a config version that gives the
-  // metric another unit is not rated by this price.
-  string metric_unit = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
-}
-
-// The price of one pricing unit from a usage amount onwards.
-message TierRate {
-  // The usage, in pricing units, from which this tier applies.
-  double start_amount = 1 [(google.api.field_behavior) = OPTIONAL];
-
-  // Required. The price of one pricing unit in this tier. The currency is EUR.
-  google.type.Money unit_price = 2 [(google.api.field_behavior) = REQUIRED];
-}

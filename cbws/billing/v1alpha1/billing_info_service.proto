@@ -1,3 +1,167 @@
 syntax = "proto3";
 
 package cbws.billing.v1alpha1;
+
+import "cbws/billing/v1alpha1/billing_info.proto";
+import "cbws/iam/options/v1alpha1/options.proto";
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/longrunning/operations.proto";
+import "google/protobuf/timestamp.proto";
+
+// Manages which billing account an organization, folder, or project is explicitly billed
+// against, and resolves what a project is actually billed against once inheritance from its
+// folders and organization is taken into account. See
+// [BillingInfo][cbws.billing.v1alpha1.BillingInfo].
+service BillingInfoService {
+  option (google.api.default_host) = "billing.cbws.cloud";
+  option (cbws.iam.options.v1alpha1.service) = {service: "billing.cbws.cloud"};
+
+  // Gets the billing info explicitly set on an organization, folder, or project. Returns
+  // NOT_FOUND for a folder or project with none set - call
+  // [ResolveBillingInfo][cbws.billing.v1alpha1.BillingInfoService.ResolveBillingInfo] for what a
+  // project is actually billed against once inheritance is taken into account.
+  rpc GetBillingInfo(GetBillingInfoRequest) returns (BillingInfo) {
+    option (google.api.http) = {
+      get: "/v1alpha1/{name=organizations/*/billingInfo}"
+      additional_bindings: [
+        {get: "/v1alpha1/{name=folders/*/billingInfo}"},
+        {get: "/v1alpha1/{name=projects/*/billingInfo}"}]
+    };
+    option (google.api.method_signature) = "name";
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingInfo";
+    option (cbws.iam.options.v1alpha1.action) = "get";
+  }
+
+  // Sets the billing account an organization, folder, or project is explicitly billed against,
+  // creating the billing info if none was set yet. An organization's billing info can be
+  // replaced but never removed - see
+  // [DeleteBillingInfo][cbws.billing.v1alpha1.BillingInfoService.DeleteBillingInfo].
+  rpc UpdateBillingInfo(UpdateBillingInfoRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{billing_info.name=organizations/*/billingInfo}"
+      body: "billing_info"
+      additional_bindings: [
+        {
+          patch: "/v1alpha1/{billing_info.name=folders/*/billingInfo}"
+          body: "billing_info"
+        },
+        {
+          patch: "/v1alpha1/{billing_info.name=projects/*/billingInfo}"
+          body: "billing_info"
+        }
+      ]
+    };
+    option (google.api.method_signature) = "billing_info";
+    option (google.longrunning.operation_info) = {
+      response_type: "BillingInfo"
+      metadata_type: "cbws.billing.v1alpha1.UpdateBillingInfoMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingInfo";
+    option (cbws.iam.options.v1alpha1.action) = "update";
+  }
+
+  // Removes the billing info explicitly set on a folder or project, so it goes back to resolving
+  // from its parent. Refused with FAILED_PRECONDITION for an organization, which must always
+  // resolve to an explicit billing account.
+  rpc DeleteBillingInfo(DeleteBillingInfoRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      delete: "/v1alpha1/{name=folders/*/billingInfo}"
+      additional_bindings: [
+        {delete: "/v1alpha1/{name=projects/*/billingInfo}"}]
+    };
+    option (google.api.method_signature) = "name";
+    option (google.longrunning.operation_info) = {
+      response_type: "google.protobuf.Empty"
+      metadata_type: "cbws.billing.v1alpha1.DeleteBillingInfoMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingInfo";
+    option (cbws.iam.options.v1alpha1.action) = "delete";
+  }
+
+  // Resolves what a project is actually billed against: its own billing info if it has one,
+  // otherwise the nearest explicit billing info on an ancestor folder, otherwise its
+  // organization's.
+  rpc ResolveBillingInfo(ResolveBillingInfoRequest) returns (ResolveBillingInfoResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{name=projects/*}/billingInfo:resolve"};
+    option (google.api.method_signature) = "name";
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingInfo";
+    option (cbws.iam.options.v1alpha1.action) = "resolve";
+  }
+}
+
+// The billing info get request.
+message GetBillingInfoRequest {
+  // Required. The resource name of the billing info, in the form
+  // organizations/{organization}/billingInfo, folders/{folder}/billingInfo, or
+  // projects/{project}/billingInfo.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "billing.cbws.cloud/BillingInfo"}
+  ];
+}
+
+// The billing info update request.
+message UpdateBillingInfoRequest {
+  // Required. The billing info to set, named by its `name`. When its `etag` is set and the
+  // billing info has changed since, the request is refused with ABORTED. Only `billing_account`
+  // is read; `name` identifies which resource is being set and is not itself changed.
+  BillingInfo billing_info = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The metadata of an update billing info operation.
+message UpdateBillingInfoMetadata {
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The billing info delete request.
+message DeleteBillingInfoRequest {
+  // Required. The resource name of the billing info, in the form folders/{folder}/billingInfo or
+  // projects/{project}/billingInfo.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "billing.cbws.cloud/BillingInfo"}
+  ];
+
+  // Optional. The billing info's `etag` as last read. When set and it has changed since, the
+  // request is refused with ABORTED.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The metadata of a delete billing info operation.
+message DeleteBillingInfoMetadata {
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The billing info resolve request.
+message ResolveBillingInfoRequest {
+  // Required. The resource name of the project to resolve billing info for, such as
+  // `projects/my-project`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Project"}
+  ];
+}
+
+// The billing info resolve response.
+message ResolveBillingInfoResponse {
+  // The billing account the project is actually billed against, in the form
+  // organizations/{organization}/billingAccounts/{billing_account}.
+  string billing_account = 1;
+
+  // The resource the billing account above is explicitly set on: the project itself, one of its
+  // ancestor folders, or its organization. One of
+  // organizations/{organization}/billingInfo, folders/{folder}/billingInfo, or
+  // projects/{project}/billingInfo.
+  string source = 2;
+}

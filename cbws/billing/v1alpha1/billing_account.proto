@@ -1,3 +1,41 @@
 syntax = "proto3";
 
 package cbws.billing.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+// A billing account: the commercial unit usage is rated against. It pays for the organization it
+// belongs to, and for the folders and projects in it whose billing info names it.
+message BillingAccount {
+  option (google.api.resource) = {
+    type: "billing.cbws.cloud/BillingAccount"
+    pattern: ["organizations/{organization}/billingAccounts/{billing_account}"]
+  };
+
+  // The resource name of the billing account, in the form
+  // organizations/{organization}/billingAccounts/{billing_account}, where {billing_account} is a
+  // UUID the service assigns.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The organization the billing account belongs to, in the form organizations/{organization}.
+  string parent = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. A human-readable name for the billing account.
+  string display_name = 3 [(google.api.field_behavior) = REQUIRED];
+
+  // When the billing account was created.
+  google.protobuf.Timestamp create_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the billing account was last changed.
+  google.protobuf.Timestamp update_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // A system-assigned identifier, unique for every billing account ever created. A billing
+  // account deleted and created again under the same organization gets a new one.
+  string uid = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The billing account's current version. Set it on update or delete to have the request
+  // refused with ABORTED when the account has changed since you read it.
+  string etag = 8 [(google.api.field_behavior) = OPTIONAL];
+}

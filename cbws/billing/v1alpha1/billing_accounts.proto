@@ -1,3 +1,185 @@
 syntax = "proto3";
 
 package cbws.billing.v1alpha1;
+
+import "cbws/billing/v1alpha1/billing_account.proto";
+import "cbws/iam/options/v1alpha1/options.proto";
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/longrunning/operations.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// Manages billing accounts: the commercial unit usage is rated against. See
+// [BillingAccount][cbws.billing.v1alpha1.BillingAccount].
+service BillingAccountsService {
+  option (google.api.default_host) = "billing.cbws.cloud";
+  option (cbws.iam.options.v1alpha1.service) = {service: "billing.cbws.cloud"};
+
+  // Lists the billing accounts of an organization.
+  rpc ListBillingAccounts(ListBillingAccountsRequest) returns (ListBillingAccountsResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{parent=organizations/*}/billingAccounts"};
+    option (google.api.method_signature) = "parent";
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingAccount";
+    option (cbws.iam.options.v1alpha1.action) = "list";
+  }
+
+  // Gets a billing account.
+  rpc GetBillingAccount(GetBillingAccountRequest) returns (BillingAccount) {
+    option (google.api.http) = {get: "/v1alpha1/{name=organizations/*/billingAccounts/*}"};
+    option (google.api.method_signature) = "name";
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingAccount";
+    option (cbws.iam.options.v1alpha1.action) = "get";
+  }
+
+  // Creates a billing account.
+  rpc CreateBillingAccount(CreateBillingAccountRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{parent=organizations/*}/billingAccounts"
+      body: "billing_account"
+    };
+    option (google.api.method_signature) = "parent,billing_account";
+    option (google.longrunning.operation_info) = {
+      response_type: "BillingAccount"
+      metadata_type: "cbws.billing.v1alpha1.CreateBillingAccountMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingAccount";
+    option (cbws.iam.options.v1alpha1.action) = "create";
+  }
+
+  // Changes the display name of a billing account. The display name is the only field that can
+  // be changed.
+  rpc UpdateBillingAccount(UpdateBillingAccountRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{billing_account.name=organizations/*/billingAccounts/*}"
+      body: "billing_account"
+    };
+    option (google.api.method_signature) = "billing_account,update_mask";
+    option (google.longrunning.operation_info) = {
+      response_type: "BillingAccount"
+      metadata_type: "cbws.billing.v1alpha1.UpdateBillingAccountMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingAccount";
+    option (cbws.iam.options.v1alpha1.action) = "update";
+  }
+
+  // Deletes a billing account.
+  rpc DeleteBillingAccount(DeleteBillingAccountRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {delete: "/v1alpha1/{name=organizations/*/billingAccounts/*}"};
+    option (google.api.method_signature) = "name";
+    option (google.longrunning.operation_info) = {
+      response_type: "google.protobuf.Empty"
+      metadata_type: "cbws.billing.v1alpha1.DeleteBillingAccountMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "BillingAccount";
+    option (cbws.iam.options.v1alpha1.action) = "delete";
+  }
+}
+
+// The billing account list request.
+message ListBillingAccountsRequest {
+  // Required. The resource name of the organization to list billing accounts of, such as
+  // `organizations/my-org`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {child_type: "billing.cbws.cloud/BillingAccount"}
+  ];
+
+  // Optional limit on the number of billing accounts to include in the response. Further billing
+  // accounts can subsequently be obtained with
+  // [ListBillingAccountsResponse.next_page_token][cbws.billing.v1alpha1.ListBillingAccountsResponse.next_page_token].
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional pagination token returned in an earlier
+  // [ListBillingAccountsResponse.next_page_token][cbws.billing.v1alpha1.ListBillingAccountsResponse.next_page_token].
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The billing account list response.
+message ListBillingAccountsResponse {
+  // The billing accounts, ordered by name.
+  repeated BillingAccount billing_accounts = 1;
+
+  // To retrieve the next page of results, set
+  // [ListBillingAccountsRequest.page_token][cbws.billing.v1alpha1.ListBillingAccountsRequest.page_token]
+  // to this value.
+  string next_page_token = 2;
+}
+
+// The billing account get request.
+message GetBillingAccountRequest {
+  // Required. The resource name of the billing account in the following format:
+  // `organizations/{ORGANIZATION}/billingAccounts/{BILLING_ACCOUNT}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "billing.cbws.cloud/BillingAccount"}
+  ];
+}
+
+// The billing account create request.
+message CreateBillingAccountRequest {
+  // Required. The resource name of the organization to create the billing account in, such as
+  // `organizations/my-org`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {child_type: "billing.cbws.cloud/BillingAccount"}
+  ];
+
+  // Required. The billing account to create. Only `display_name` is read; `name` is assigned by
+  // the service.
+  BillingAccount billing_account = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The metadata of a create billing account operation.
+message CreateBillingAccountMetadata {
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The billing account update request.
+message UpdateBillingAccountRequest {
+  // Required. The billing account to update, named by its `name`. When its `etag` is set and the
+  // account has changed since, the request is refused with ABORTED.
+  BillingAccount billing_account = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // The fields to update: only `display_name`. Any other path is refused with INVALID_ARGUMENT.
+  // Without a mask, the fields set in `billing_account` are updated.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The metadata of an update billing account operation.
+message UpdateBillingAccountMetadata {
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The billing account delete request.
+message DeleteBillingAccountRequest {
+  // Required. The resource name of the billing account in the following format:
+  // `organizations/{ORGANIZATION}/billingAccounts/{BILLING_ACCOUNT}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "billing.cbws.cloud/BillingAccount"}
+  ];
+
+  // Optional. The billing account's `etag` as last read. When set and the account has changed
+  // since, the request is refused with ABORTED.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The metadata of a delete billing account operation.
+message DeleteBillingAccountMetadata {
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

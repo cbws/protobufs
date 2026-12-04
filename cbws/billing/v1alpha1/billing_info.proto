@@ -1,3 +1,47 @@
 syntax = "proto3";
 
 package cbws.billing.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+// Which billing account an organization, folder, or project is billed against. At most one
+// explicit BillingInfo exists per resource; a project or folder with none is billed against the
+// nearest explicit BillingInfo on an ancestor folder, or on the organization if no folder has one.
+// An organization's BillingInfo always has one, so a resolution never runs out of ancestors.
+message BillingInfo {
+  option (google.api.resource) = {
+    type: "billing.cbws.cloud/BillingInfo"
+    pattern: [
+      "organizations/{organization}/billingInfo",
+      "folders/{folder}/billingInfo",
+      "projects/{project}/billingInfo"
+    ]
+    plural: "billingInfo"
+    singular: "billingInfo"
+  };
+
+  // The resource name of the billing info, in the form organizations/{organization}/billingInfo,
+  // folders/{folder}/billingInfo, or projects/{project}/billingInfo - the same resource this
+  // billing info is explicitly set on.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. The billing account this resource is explicitly billed against, in the form
+  // organizations/{organization}/billingAccounts/{billing_account}. The account must belong to
+  // the organization of the resource; otherwise the request is refused with INVALID_ARGUMENT.
+  string billing_account = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "billing.cbws.cloud/BillingAccount"}
+  ];
+
+  // When this billing info was first set.
+  google.protobuf.Timestamp create_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When this billing info was last changed.
+  google.protobuf.Timestamp update_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The billing info's current version. Set it on update or delete to have the request refused
+  // with ABORTED when it has changed since you read it.
+  string etag = 5 [(google.api.field_behavior) = OPTIONAL];
+}
