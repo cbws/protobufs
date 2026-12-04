@@ -2,8 +2,240 @@ syntax = "proto3";
 
 package cbws.projects.v1alpha1;
 
+import "cbws/iam/options/v1alpha1/options.proto";
+import "cbws/iam/policy/v1alpha1/policy.proto";
+import "cbws/iam/policy/v1alpha1/request_response.proto";
+import "cbws/projects/v1alpha1/folder.proto";
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/longrunning/operations.proto";
+import "google/protobuf/field_mask.proto";
+
 option go_package = "github.com/cbws/go-cbws-grpc/cbws/projects/v1alpha1";
 option java_multiple_files = true;
 option java_package = "xyz.cbws.projects.v1alpha1";
 option php_metadata_namespace = "Cbws\\Projects\\GRPC\\V1alpha1\\Metadata";
 option php_namespace = "Cbws\\Projects\\GRPC\\V1alpha1";
+
+// Manages folders, which group projects and other folders inside an
+// organization, and their IAM policies.
+//
+// Folders nest up to ten levels below an organization, and a parent holds at
+// most 300 folders directly.
+service FoldersService {
+  option (google.api.default_host) = "projects.cbws.cloud";
+  option (cbws.iam.options.v1alpha1.service) = {service: "projects.cbws.xyz"};
+
+  // Creates a folder and returns it. Requires
+  // `projects.cbws.xyz/Folder/create` on the parent organization or folder.
+  //
+  // A display name already used by a sibling fails with ALREADY_EXISTS. A
+  // folder that would be nested deeper than ten levels, or a parent that
+  // already holds 300 folders, fails with FAILED_PRECONDITION.
+  rpc CreateFolder(CreateFolderRequest) returns (Folder) {
+    option (google.api.http) = {
+      post: "/v1alpha1/folders"
+      body: "folder"
+    };
+    option (google.api.method_signature) = "folder";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Folder";
+    option (cbws.iam.options.v1alpha1.action) = "create";
+  }
+
+  // Lists the folders directly below an organization or a folder. Requires
+  // `projects.cbws.xyz/Folder/list` on the parent.
+  rpc ListFolders(ListFoldersRequest) returns (ListFoldersResponse) {
+    option (google.api.http) = {get: "/v1alpha1/folders"};
+    option (google.api.method_signature) = "parent";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Folder";
+    option (cbws.iam.options.v1alpha1.action) = "list";
+  }
+
+  // Gets a folder. Requires `projects.cbws.xyz/Folder/get` on the folder.
+  rpc GetFolder(GetFolderRequest) returns (Folder) {
+    option (google.api.http) = {get: "/v1alpha1/{name=folders/*}"};
+    option (google.api.method_signature) = "name";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Folder";
+    option (cbws.iam.options.v1alpha1.action) = "get";
+  }
+
+  // Updates a folder and returns it. Requires
+  // `projects.cbws.xyz/Folder/update` on the folder. Only the display name
+  // can be changed; the parent changes with
+  // [MoveFolder][cbws.projects.v1alpha1.FoldersService.MoveFolder].
+  rpc UpdateFolder(UpdateFolderRequest) returns (Folder) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{folder.name=folders/*}"
+      body: "folder"
+    };
+    option (google.api.method_signature) = "folder,update_mask";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Folder";
+    option (cbws.iam.options.v1alpha1.action) = "update";
+  }
+
+  // Moves a folder, with everything inside it, below another organization
+  // or folder in the same organization.
+  //
+  // Requires `projects.cbws.xyz/Folder/move` on the folder and
+  // `projects.cbws.xyz/Folder/create` on the destination. Moving a folder
+  // changes the policies everything inside it inherits, which is why both
+  // ends are checked. A move below the folder itself or one of its
+  // descendants fails with INVALID_ARGUMENT.
+  rpc MoveFolder(MoveFolderRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{name=folders/*}:move"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name,destination_parent";
+    option (google.longrunning.operation_info) = {
+      response_type: "cbws.projects.v1alpha1.Folder"
+      metadata_type: "cbws.projects.v1alpha1.MoveFolderMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "Folder";
+    option (cbws.iam.options.v1alpha1.action) = "move";
+  }
+
+  // Deletes a folder. Requires `projects.cbws.xyz/Folder/delete` on the
+  // folder.
+  //
+  // A folder that still holds a folder or a project cannot be deleted: the
+  // call fails with FAILED_PRECONDITION.
+  rpc DeleteFolder(DeleteFolderRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {delete: "/v1alpha1/{name=folders/*}"};
+    option (google.api.method_signature) = "name";
+    option (google.longrunning.operation_info) = {
+      response_type: "google.protobuf.Empty"
+      metadata_type: "cbws.projects.v1alpha1.DeleteFolderMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "Folder";
+    option (cbws.iam.options.v1alpha1.action) = "delete";
+  }
+
+  // Gets the IAM policy of a folder. Requires
+  // `projects.cbws.xyz/Folder/getIAMPolicy` on the folder. The `resource`
+  // is the folder's resource name, such as `folders/{folder}`.
+  rpc GetPolicy(cbws.iam.policy.v1alpha1.GetPolicyRequest) returns (cbws.iam.policy.v1alpha1.Policy) {
+    option (google.api.http) = {post: "/v1alpha1/{resource=folders/*}:getPolicy"};
+    option (google.api.method_signature) = "resource";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Folder";
+    option (cbws.iam.options.v1alpha1.action) = "getIAMPolicy";
+  }
+
+  // Replaces the IAM policy of a folder. Requires
+  // `projects.cbws.xyz/Folder/setIAMPolicy` on the folder. The policy
+  // applies to every folder and project inside it.
+  rpc SetPolicy(cbws.iam.policy.v1alpha1.SetPolicyRequest) returns (cbws.iam.policy.v1alpha1.Policy) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{resource=folders/*}:setPolicy"
+      body: "*"
+    };
+    option (google.api.method_signature) = "resource,policy";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Folder";
+    option (cbws.iam.options.v1alpha1.action) = "setIAMPolicy";
+  }
+
+  // Returns which of the given permissions the caller has on a folder.
+  rpc TestPermissions(cbws.iam.policy.v1alpha1.TestPermissionsRequest) returns (cbws.iam.policy.v1alpha1.TestPermissionsResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{resource=folders/*}:testPermissions"
+      body: "*"
+    };
+    option (google.api.method_signature) = "resource,permissions";
+  }
+}
+
+// The folder create request.
+message CreateFolderRequest {
+  // Required. The folder to create. `parent` and `display_name` are read.
+  Folder folder = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The folder list request.
+message ListFoldersRequest {
+  // Required. The organization or folder to list the folders of, in the
+  // form `organizations/{organization}` or `folders/{folder}`.
+  string parent = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. The maximum number of folders to return. The default is 10.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The
+  // [next_page_token][cbws.projects.v1alpha1.ListFoldersResponse.next_page_token]
+  // of a previous response, to get the next page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The folder list response.
+message ListFoldersResponse {
+  // The folders, ordered by display name.
+  repeated Folder folders = 1;
+
+  // The token to get the next page with, by setting it as
+  // [page_token][cbws.projects.v1alpha1.ListFoldersRequest.page_token].
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+// The folder get request.
+message GetFolderRequest {
+  // Required. The resource name of the folder, such as `folders/{folder}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Folder"}
+  ];
+}
+
+// The folder update request.
+message UpdateFolderRequest {
+  // Required. The folder to update. Its `name` says which folder.
+  Folder folder = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The fields to update. The only accepted path is
+  // `display_name`. Any other path fails with INVALID_ARGUMENT.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The folder move request.
+message MoveFolderRequest {
+  // Required. The resource name of the folder to move, such as
+  // `folders/{folder}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Folder"}
+  ];
+
+  // Required. The new parent, in the form `organizations/{organization}` or
+  // `folders/{folder}`. It must be in the same organization.
+  string destination_parent = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. The folder's `etag`. When set, the move fails with ABORTED if
+  // the folder changed since it was read.
+  string etag = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The metadata of a folder move operation.
+message MoveFolderMetadata {
+  // The parent the folder was moved from.
+  string source_parent = 1;
+
+  // The parent the folder was moved to.
+  string destination_parent = 2;
+}
+
+// The folder delete request.
+message DeleteFolderRequest {
+  // Required. The resource name of the folder, such as `folders/{folder}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Folder"}
+  ];
+
+  // Optional. The folder's `etag`. When set, the delete fails with ABORTED
+  // if the folder changed since it was read.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The metadata of a folder delete operation. It has no fields.
+message DeleteFolderMetadata {}

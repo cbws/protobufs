@@ -2,8 +2,55 @@ syntax = "proto3";
 
 package cbws.projects.v1alpha1;
 
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/cbws/go-cbws-grpc/cbws/projects/v1alpha1";
 option java_multiple_files = true;
 option java_package = "xyz.cbws.projects.v1alpha1";
 option php_metadata_namespace = "Cbws\\Projects\\GRPC\\V1alpha1\\Metadata";
 option php_namespace = "Cbws\\Projects\\GRPC\\V1alpha1";
+
+// A folder: a node between an organization and its projects that groups
+// projects and other folders. An IAM policy on a folder applies to every
+// folder and project inside it, in addition to the policies above it.
+message Folder {
+  option (google.api.resource) = {
+    type: "projects.cbws.xyz/Folder"
+    pattern: ["folders/{folder}"]
+  };
+
+  // The resource name of the folder, in the form `folders/{folder}`, where
+  // `{folder}` is a UUID the service assigns.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. The parent of the folder: an organization, in the form
+  // `organizations/{organization}`, or another folder, in the form
+  // `folders/{folder}`. Change it with
+  // [MoveFolder][cbws.projects.v1alpha1.FoldersService.MoveFolder].
+  string parent = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = IMMUTABLE
+  ];
+
+  // Required. A human-readable name for the folder: 1 to 30 letters, digits,
+  // spaces, hyphens and underscores, starting and ending with a letter or
+  // digit. It is unique among the folders that share a parent, ignoring
+  // case.
+  string display_name = 3 [(google.api.field_behavior) = REQUIRED];
+
+  // The organization the folder is in, whatever its depth, in the form
+  // `organizations/{organization}`.
+  string organization = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the folder was created.
+  google.protobuf.Timestamp create_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the folder was last changed.
+  google.protobuf.Timestamp update_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // A checksum of the folder, for optimistic concurrency control on updates
+  // and moves.
+  string etag = 7;
+}

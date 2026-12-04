@@ -24,8 +24,9 @@ service ProjectsService {
   option (google.api.default_host) = "projects.cbws.cloud";
   option (cbws.iam.options.v1alpha1.service) = {service: "projects.cbws.xyz"};
 
-  // Creates a project in an organization and returns it. Requires
-  // `projects.cbws.xyz/Project/create` on the organization.
+  // Creates a project in an organization, directly or in one of its
+  // folders, and returns it. Requires `projects.cbws.xyz/Project/create` on
+  // the parent, so a grant on a folder is enough to create a project in it.
   //
   // The new project's IAM policy has two bindings: the caller gets the
   // `roles/owner` role, and a CBWS support principal gets the
@@ -42,7 +43,7 @@ service ProjectsService {
   }
 
   // Lists the projects the caller has `projects.cbws.xyz/Project/get` on,
-  // either on the project itself or on its organization.
+  // on the project itself, on its organization, or on a folder above it.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse) {
     option (google.api.http) = {get: "/v1alpha1/projects"};
   }
@@ -84,6 +85,26 @@ service ProjectsService {
     };
     option (cbws.iam.options.v1alpha1.resource_type) = "Project";
     option (cbws.iam.options.v1alpha1.action) = "delete";
+  }
+
+  // Moves a project below another folder, or directly below its
+  // organization. The project stays in the same organization.
+  //
+  // Requires `projects.cbws.xyz/Project/move` on the project and
+  // `projects.cbws.xyz/Project/create` on the destination. Moving a project
+  // changes the policies it inherits, which is why both ends are checked.
+  rpc MoveProject(MoveProjectRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{name=projects/*}:move"
+      body: "*"
+    };
+    option (google.api.method_signature) = "name,destination_parent";
+    option (google.longrunning.operation_info) = {
+      response_type: "cbws.projects.v1alpha1.Project"
+      metadata_type: "cbws.projects.v1alpha1.MoveProjectMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "Project";
+    option (cbws.iam.options.v1alpha1.action) = "move";
   }
 
   // Gets the IAM policy of a project. Requires
@@ -129,13 +150,13 @@ service ProjectsService {
 
 // The project create request.
 message CreateProjectRequest {
-  // Required. The organization to create the project in, as a full resource
-  // name in the form
-  // `//organizations.cloudbear.nl/organizations/{organization}`.
-  string parent = 1 [
-    (google.api.field_behavior) = REQUIRED,
-    (google.api.resource_reference) = {type: "organizations.cloudbear.nl/Organization"}
-  ];
+  // Required. Where to create the project: an organization, as a full
+  // resource name in the form
+  // `//organizations.cloudbear.nl/organizations/{organization}`, or a folder
+  // in it, in the form `folders/{folder}` or
+  // `//projects.cbws.xyz/folders/{folder}`. A folder that does not exist
+  // fails with NOT_FOUND.
+  string parent = 1 [(google.api.field_behavior) = REQUIRED];
 
   // Required. The ID of the project, without the `projects/` prefix, such
   // as `my-project`. It is unique across CBWS and cannot be changed. It is
@@ -204,3 +225,30 @@ message DeleteProjectRequest {
 
 // The metadata of a project delete operation. It has no fields.
 message DeleteProjectMetadata {}
+
+// The project move request.
+message MoveProjectRequest {
+  // Required. The resource name of the project to move, such as
+  // `projects/my-project`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Project"}
+  ];
+
+  // Required. The new parent, in the form `organizations/{organization}` or
+  // `folders/{folder}`. It must be in the project's organization.
+  string destination_parent = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. The project's `etag`. When set, the move fails with ABORTED if
+  // the project changed since it was read.
+  string etag = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The metadata of a project move operation.
+message MoveProjectMetadata {
+  // The parent the project was moved from.
+  string source_parent = 1;
+
+  // The parent the project was moved to.
+  string destination_parent = 2;
+}

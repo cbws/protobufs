@@ -34,4 +34,15 @@ message Project {
 
   // The unique and stable ID of the project, a UUID.
   string unique_id = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The direct parent of the project: its organization, in the form
+  // `organizations/{organization}`, or a folder in it, in the form
+  // `folders/{folder}`. `organization` stays the organization however deep
+  // the folder is. Change it with
+  // [MoveProject][cbws.projects.v1alpha1.ProjectsService.MoveProject].
+  string parent = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // A checksum of the project, for optimistic concurrency control on
+  // updates and moves.
+  string etag = 6;
 }
