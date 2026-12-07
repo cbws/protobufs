@@ -124,6 +124,24 @@ service ComputeService {
     option (cbws.iam.options.v1alpha1.action) = "resize";
   }
 
+  // Changes the fields of a machine that the update mask names. Only
+  // `service_account` can be changed, and only while the machine is stopped.
+  // The operation is finished when it is returned, and its response is the
+  // updated machine.
+  rpc UpdateMachine(UpdateMachineRequest) returns (google.longrunning.Operation) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{machine.name=projects/*/machines/*}"
+      body: "machine"
+    };
+    option (google.api.method_signature) = "machine,update_mask";
+    option (google.longrunning.operation_info) = {
+      response_type: "Machine"
+      metadata_type: "cbws.compute.v1alpha1.UpdateMachineMetadata"
+    };
+    option (cbws.iam.options.v1alpha1.resource_type) = "Machine";
+    option (cbws.iam.options.v1alpha1.action) = "setServiceAccount";
+  }
+
   // Deletes a machine and its disk.
   rpc DeleteMachine(DeleteMachineRequest) returns (google.longrunning.Operation) {
     option (google.api.http) = {delete: "/v1alpha1/{name=projects/*/machines/*}"};
@@ -521,6 +539,28 @@ message ResizeMachineMetadata {
   // gave `machineTypes/g4.2`.
   string type = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 
+  // When the operation was created. Unset where the time is not known.
+  google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // When the operation finished, successfully or not. Unset while it runs.
+  google.protobuf.Timestamp end_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The request to update a machine.
+message UpdateMachineRequest {
+  // Required. The machine to update. Its `name` identifies the machine, such
+  // as `projects/my-project-123/machines/web-1`. Only the fields that
+  // `update_mask` names are read.
+  Machine machine = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The fields to change. The only field that can be changed is
+  // `service_account`. A mask that is missing, or that names any other
+  // field, is refused with `INVALID_ARGUMENT`.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The metadata of an update machine operation.
+message UpdateMachineMetadata {
   // When the operation was created. Unset where the time is not known.
   google.protobuf.Timestamp create_time = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
 
