@@ -1,0 +1,37 @@
+# Generates the Rust crate cbws-grpc of cbws/rust-cbws-grpc from this repository: buf generate
+# --template buf.gen.rust.yaml, with protoc-gen-prost, protoc-gen-tonic and protoc-gen-prost-crate on
+# the path. Each package is a module at its proto package, so cbws.vpc.v1alpha1 is
+# cbws_grpc::cbws::vpc::v1alpha1.
+#
+# Rust has no crate of the googleapis messages that prost and tonic code is built on, so the imports
+# from googleapis, such as google.longrunning, are generated into the crate as well, as
+# cbws_grpc::google::longrunning. The well-known types come from prost-types.
+version: v2
+managed:
+  enabled: true
+
+# The generators run locally. The image that generates the crate pins protoc-gen-prost,
+# protoc-gen-tonic and protoc-gen-prost-crate 0.5.0, which generate code for prost 0.14 and tonic
+# 0.14.
+plugins:
+  # The messages. Type names let an Any, such as the metadata of an Operation, be unpacked into
+  # the message it holds.
+  - local: protoc-gen-prost
+    out: gen/rust/src
+    include_imports: true
+    opt:
+      - enable_type_names
+  # The gRPC clients and servers, which the messages' files include.
+  - local: protoc-gen-tonic
+    out: gen/rust/src
+    include_imports: true
+  # lib.rs, which nests every package's file in modules. It needs every file at once.
+  - local: protoc-gen-prost-crate
+    out: gen/rust/src
+    strategy: all
+    include_imports: true
+    opt:
+      - include_file=lib.rs
+      - no_features
+inputs:
+  - directory: .
