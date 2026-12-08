@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package cbws.service_management.service_control.v1alpha1;
+
+option go_package = "cbws.xyz/service-management/api/grpc/service-control/v1alpha1";
+
+// An error returned in
+// [CheckOperationResponse.check_errors][cbws.service_management.service_control.v1alpha1.CheckOperationResponse.check_errors].
+message CheckError {
+  // Error codes for CheckOperation responses. Treat a code you do not
+  // recognize as a refusal.
+  enum Code {
+    // This is never used in a CheckOperation response.
+    CODE_UNSPECIFIED = 0;
+
+    // The principal may not attribute requests to the consumer project
+    // named with CONSUMER_SOURCE_CLIENT.
+    CODE_PERMISSION_DENIED = 7;
+
+    // A quota limit would be exceeded. Quota is not enforced yet, so this
+    // is not returned today; a caller must still refuse on it.
+    CODE_RESOURCE_EXHAUSTED = 8;
+
+    // The consumer project has not enabled the service.
+    CODE_SERVICE_NOT_ACTIVATED = 104;
+  }
+
+  // The error code.
+  Code code = 1;
+
+  // Free-form text providing details on the error cause of the error.
+  string detail = 2;
+}

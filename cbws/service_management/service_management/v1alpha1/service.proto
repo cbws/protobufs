@@ -1,0 +1,164 @@
+syntax = "proto3";
+
+package cbws.service_management.service_management.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+
+// A service definition: the registry entry that says a service exists on the
+// platform at all, who produces it, and what enabling it entails.
+//
+// This is not the same resource as
+// [cbws.service_management.service_usage.v1alpha1.Service][], which is one
+// service as seen by one consumer project and is named
+// `projects/{project}/services/{service}`. This one is the definition itself.
+message Service {
+  option (google.api.resource) = {
+    type: "servicemanagement.cbws.xyz/Service"
+    pattern: ["services/{service}"]
+  };
+
+  // Output only. The resource name, in the format `services/{service}`, where
+  // {service} is the value of `service_name`.
+  //
+  // This is the resource the service's IAM policies are attached to.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. Immutable. The service's API hostname, for example
+  // `compute.cbws.cloud`. Globally unique, and the identity of the service
+  // everywhere else on the platform.
+  //
+  // Hostnames under a reserved suffix are refused unless the caller holds the
+  // reserved-namespace permission.
+  string service_name = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = IMMUTABLE
+  ];
+
+  // Required. Human readable product title, for example "Compute service".
+  string title = 3 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. Immutable. Relative name of the project that produces this
+  // service, in the format `projects/{project}`.
+  //
+  // Immutable because the service resource inherits its IAM policy from
+  // this project.
+  string producer_project = 4 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = IMMUTABLE,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Project"}
+  ];
+
+  // Optional. Role granted to this service's agent on the consumer project,
+  // without the `roles/` prefix. Set together with
+  // `service_agent_domain_label`.
+  //
+  // Changing this applies to bindings made afterwards. Consumers already bound
+  // keep the role they were granted; nothing reconciles them.
+  //
+  // Like every field that Service and ServiceConfig both have, a change
+  // through UpdateService also creates a new
+  // [ServiceConfig][cbws.service_management.service_management.v1alpha1.ServiceConfig]
+  // version, which carries the field as
+  // [ServiceConfig.service_agent_role][cbws.service_management.service_management.v1alpha1.ServiceConfig.service_agent_role].
+  string service_agent_role = 6 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Immutable. Domain label for this service's agents, which are
+  // named `service-{consumer}@{label}.agent.cbws.cloud`. Set together with
+  // `service_agent_role`.
+  //
+  // Immutable because it is part of the identity of every agent account already
+  // created: changing it would leave existing bindings pointing at accounts
+  // that do not exist, and token vending for them would fail.
+  //
+  // Also versioned as
+  // [ServiceConfig.service_agent_domain_label][cbws.service_management.service_management.v1alpha1.ServiceConfig.service_agent_domain_label],
+  // as `service_agent_role` describes.
+  string service_agent_domain_label = 7 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_behavior) = IMMUTABLE
+  ];
+
+  // Optional. Services that must be enabled before this one, as `services/{service}`
+  // names. Replaced wholesale on update. A cycle is refused.
+  //
+  // Also versioned as
+  // [ServiceConfig.dependencies][cbws.service_management.service_management.v1alpha1.ServiceConfig.dependencies],
+  // as `service_agent_role` describes.
+  repeated string dependencies = 8 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {type: "servicemanagement.cbws.xyz/Service"}
+  ];
+
+  // Optional. One sentence of customer-facing prose describing what the
+  // service does, for example "Provision and manage scalable,
+  // high-performance machines for your workloads."
+  //
+  // Unlike `title`, this is shown to customers outside this API, on their
+  // usage documents. At most 128 characters.
+  string description = 9 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The service's launch stage. Unspecified on create means
+  // `LAUNCH_STAGE_INTERNAL`.
+  //
+  // The stage does not decide who may enable the service: in every stage
+  // that takes `Service/bind` on it, granted through the service's IAM
+  // policy.
+  LaunchStage launch_stage = 10 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// How far a service is from general availability.
+enum LaunchStage {
+  // Not specified. Never returned.
+  LAUNCH_STAGE_UNSPECIFIED = 0;
+
+  // Only CBWS uses the service.
+  LAUNCH_STAGE_INTERNAL = 1;
+
+  // Selected customer projects use the service under pre-GA terms.
+  LAUNCH_STAGE_PRIVATE_PREVIEW = 2;
+
+  // Any customer can enable the service, under pre-GA terms.
+  LAUNCH_STAGE_PREVIEW = 3;
+
+  // The service is generally available.
+  LAUNCH_STAGE_GA = 4;
+}
+
+// A project the service is enabled in, as its producer sees it.
+//
+// This is the producer's side of the binding that
+// [cbws.service_management.service_usage.v1alpha1.Service][] shows the
+// consumer. It exists so a producer can act on every project it serves, such
+// as a scheduled job that runs once per consumer.
+message ServiceConsumer {
+  option (google.api.resource) = {
+    type: "servicemanagement.cbws.xyz/ServiceConsumer"
+    pattern: ["services/{service}/consumers/{consumer}"]
+  };
+
+  // Output only. The resource name, in the format
+  // `services/{service}/consumers/{consumer}`, where {consumer} is the
+  // consumer project's id.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. The consumer project, in the format `projects/{project}`.
+  string project = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Project"}
+  ];
+
+  // Output only. The
+  // [ServiceConfig][cbws.service_management.service_management.v1alpha1.ServiceConfig]
+  // that was active when this consumer bound, in the format
+  // `services/{service}/configs/{config}`. Set once, at bind time, and never
+  // updated afterwards - it answers "what version is this binding on," not
+  // "what version is current," which `GetServiceConfig` with `configs/latest`
+  // already answers. A producer compares the two to find bindings that
+  // predate a capability its current config has, for example one bound
+  // before `service_agent_role` was set and so has no agent yet.
+  string config = 3 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.resource_reference) = {type: "servicemanagement.cbws.xyz/ServiceConfig"}
+  ];
+}

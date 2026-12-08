@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package cbws.service_management.service_management.v1alpha1;
+
+import "google/api/field_behavior.proto";
+
+// A metric: a named quantity a service reports, or costs an operation
+// against.
+//
+// A metric is declared once, in a service config, and other parts of the
+// config refer to it by name: metric rules and quota limits for quota, and
+// billing destinations for billing. A metric that nothing else refers to is
+// still valid, for example a request counter the service only reports.
+//
+// A metric has no RPCs of its own. Read it from the service config that
+// declares it.
+message Metric {
+  // Output only. The resource name, in the format
+  // `services/{service}/metrics/{metric}`, where {metric} is the value
+  // given as `metric_id`. Derived from the parent config's service and
+  // `metric_id`.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Required. The last segment of the resource name, for example
+  // "c2-standard-4" or "requests". A later config version may drop the
+  // metric or add new ones, but does not rename one in place.
+  string metric_id = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. Human readable, for example "c2-standard-4 machine-hour" for
+  // a billed product, or "API requests" for a rate-limited counter. For a
+  // billed metric, this is what the customer sees on their usage document.
+  string display_name = 3 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. How a reported value for this metric is interpreted. Required
+  // even for a metric that is never billed, because quota evaluation needs
+  // it too.
+  UsageKind kind = 4 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. `type` values from this config version's own
+  // ServiceConfig.monitored_resources that a reported value for this metric
+  // may be attached to. This is descriptive only: nothing attaches a
+  // resource to a reported value based on it.
+  repeated string monitored_resource_types = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // The unit of the usage quantity recorded for this metric, which is what
+  // a price for the metric is stated against.
+  //
+  // For USAGE_KIND_DELTA and USAGE_KIND_TOTAL that is the unit of the
+  // reported value itself, for example "{request}" or "GiBy". For
+  // USAGE_KIND_CURRENT it is the unit after accumulation over time, not the
+  // unit of the gauge: a metric that reports 1 while a machine exists
+  // declares "h", and one that reports cores in use declares "h{core}".
+  //
+  // The grammar is a subset of UCUM: the base units "bit", "By", "s",
+  // "min", "h", "d" and "1"; the SI prefixes "k", "M", "G", "T", "P" and
+  // "m", "u", "n"; the binary prefixes "Ki", "Mi", "Gi", "Ti", "Pi"; "."
+  // for a product and "/" for a quotient; and "{annotation}" labels, which
+  // may stand alone or follow a unit. Examples: "h", "GiBy.h", "{request}",
+  // "k{request}".
+  //
+  // Required for a metric listed in a Billing.BillingDestination, and
+  // optional otherwise. CreateServiceConfig refuses a unit outside the
+  // grammar, and refuses a change to the unit of a metric that the latest
+  // version bills.
+  string unit = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// How a reported value for a metric is interpreted.
+enum UsageKind {
+  // Not specified. Never returned; CreateServiceConfig refuses a metric set
+  // to this.
+  USAGE_KIND_UNSPECIFIED = 0;
+
+  // A standing gauge, for example "4 CPUs in use right now".
+  USAGE_KIND_CURRENT = 1;
+
+  // An incremental change, for example "+4 CPUs" or "-4 CPUs".
+  USAGE_KIND_DELTA = 2;
+
+  // An absolute running total that the producer periodically corrects, for
+  // example "124 CPU-hours so far this period".
+  USAGE_KIND_TOTAL = 3;
+}

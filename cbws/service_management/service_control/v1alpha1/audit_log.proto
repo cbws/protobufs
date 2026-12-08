@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package cbws.service_management.service_control.v1alpha1;
+
+import "google/protobuf/any.proto";
+import "google/rpc/status.proto";
+
+option go_package = "cbws.xyz/service-management/api/grpc/service-control/v1alpha1";
+
+// The payload a producer packs into LogEntry.proto_payload to report an
+// authorization decision and, optionally, the request and response it
+// gated.
+//
+// The producer checks permissions on the resources a request names by
+// calling IAM directly, and reports those decisions with this message
+// through ReportOperation. Service control checks one permission itself,
+// that Operation.principal may attribute requests to a consumer named with
+// CONSUMER_SOURCE_CLIENT, and records that decision on its own.
+message AuditLog {
+  // The RPC's outcome. Absent for a successful call with nothing
+  // distinct to report.
+  google.rpc.Status status = 1;
+
+  // Every permission tested against every resource that gated this
+  // operation. A producer that tested alternatives ("owner or admin may
+  // proceed") reports only the one it relied on, not the full candidate
+  // set, so a resource that accepts either does not log a denial for
+  // the role that was not used.
+  repeated AuthorizationInfo authorization_info = 2;
+
+  // The request that was authorized, with every field's value replaced
+  // according to its cbws.options.v1alpha1.sanitisation annotation
+  // before packing. Only set it for a method that sets
+  // cbws.options.v1alpha1.report_request_response.
+  //
+  // It is an `Any` so that the message type is kept, but reading it back
+  // needs the producer's own generated types. Treat it as opaque unless
+  // you hold them.
+  google.protobuf.Any request = 3;
+
+  // The response, under the same rule as `request`.
+  google.protobuf.Any response = 4;
+}
+
+// Records that a permission was tested against a resource while handling
+// the operation this audit log entry belongs to, and whether it was
+// granted.
+message AuthorizationInfo {
+  // The resource the permission was checked against.
+  string resource = 1;
+
+  // The permission that was checked.
+  string permission = 2;
+
+  // Whether the permission was granted. Record the denial path too: a
+  // refused attempt is itself an auditable event, not something to omit
+  // because the call did not proceed.
+  bool granted = 3;
+}

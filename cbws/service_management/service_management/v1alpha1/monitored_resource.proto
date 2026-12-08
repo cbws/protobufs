@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package cbws.service_management.service_management.v1alpha1;
+
+import "google/api/field_behavior.proto";
+
+// A monitored resource type: the kind of object a metric value or a billing
+// destination attaches to. A metric can declare which resource types a
+// reported value for it may attach to (Metric.monitored_resource_types), and
+// a billing destination picks one of them to bill against
+// (Billing.BillingDestination.monitored_resource). Both refer to it by
+// `type`.
+//
+// `type` uses the same `{service}/{Type}` format as the service's
+// `google.api.resource` annotations, for example
+// "compute.cbws.cloud/Machine", because a monitored resource is one of the
+// service's own API resources.
+//
+// The descriptor is carried on the config for the other entries to refer
+// to. The labels it declares are not validated against reported values.
+message MonitoredResourceDescriptor {
+  // Required. The resource type, in the `{service}/{Type}` format, for
+  // example "compute.cbws.cloud/Machine".
+  string type = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. Human readable, a Title Case noun phrase, for example
+  // "Machine".
+  string display_name = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. What the resource type is.
+  string description = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The labels a value reported against this resource type
+  // carries, for example a machine's zone or project.
+  repeated LabelDescriptor labels = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A label a monitored resource carries.
+message LabelDescriptor {
+  // The label value's type.
+  enum ValueType {
+    // Not specified. Do not submit a label with this value type.
+    VALUE_TYPE_UNSPECIFIED = 0;
+
+    // A string.
+    VALUE_TYPE_STRING = 1;
+
+    // A boolean.
+    VALUE_TYPE_BOOL = 2;
+
+    // A signed 64-bit integer.
+    VALUE_TYPE_INT64 = 3;
+  }
+
+  // Required. The label's key, for example "zone".
+  string key = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The type of the label's value.
+  ValueType value_type = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. What the label means.
+  string description = 3 [(google.api.field_behavior) = OPTIONAL];
+}

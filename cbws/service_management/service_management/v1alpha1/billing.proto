@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package cbws.service_management.service_management.v1alpha1;
+
+import "google/api/field_behavior.proto";
+
+// Which of a service's metrics are billed, and against which monitored
+// resource.
+//
+// Billing refers to metrics by name. A metric that no billing destination
+// names can still be reported and rate-limited; it is only not billed.
+//
+// Only the consumer project is billed, so there are only consumer
+// destinations.
+message Billing {
+  // One destination: a monitored resource type plus the metrics billed
+  // against it. A metric may appear in at most one destination within a
+  // config version.
+  message BillingDestination {
+    // Required. One of this config version's own `monitored_resources`
+    // `type` values.
+    string monitored_resource = 1 [(google.api.field_behavior) = REQUIRED];
+
+    // Required. Resource names of metrics billed against
+    // `monitored_resource`, in the format
+    // `services/{service}/metrics/{metric}`. Each must be one of this
+    // config version's own `metrics`.
+    repeated string metrics = 2 [(google.api.field_behavior) = REQUIRED];
+  }
+
+  // Optional. The destinations billed to the consumer project.
+  repeated BillingDestination consumer_destinations = 1 [(google.api.field_behavior) = OPTIONAL];
+}

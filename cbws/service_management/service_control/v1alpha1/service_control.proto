@@ -1,0 +1,309 @@
+syntax = "proto3";
+
+package cbws.service_management.service_control.v1alpha1;
+
+import "cbws/iam/options/v1alpha1/options.proto";
+import "cbws/options/v1alpha1/options.proto";
+import "cbws/service_management/service_control/v1alpha1/allocate.proto";
+import "cbws/service_management/service_control/v1alpha1/check_error.proto";
+import "cbws/service_management/service_control/v1alpha1/metric_cost.proto";
+import "cbws/service_management/service_control/v1alpha1/operation.proto";
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "google/rpc/status.proto";
+
+option go_package = "cbws.xyz/service-management/api/grpc/service-control/v1alpha1";
+
+// The API a service producer calls to run its service on the platform: it
+// checks and reports the operations its consumers make, debits rate limits,
+// and gets credentials for its service agents in consumer projects.
+service ServiceControlService {
+  option (google.api.default_host) = "servicecontrol.cbws.cloud";
+  option (cbws.iam.options.v1alpha1.service) = {service: "servicecontrol.cbws.xyz"};
+
+  // Checks whether an operation may proceed: that the consumer project has
+  // the service enabled and, for a caller-named consumer, that the caller
+  // may attribute requests to it. Call it before executing the operation.
+  //
+  // A refusal is returned as `check_errors` in a successful response, not
+  // as an RPC error. The operation must not proceed when `check_errors` is
+  // not empty.
+  //
+  // Requires `Service/check` on the service.
+  rpc CheckOperation(CheckOperationRequest) returns (CheckOperationResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{service=services/*}:checkOperation"
+      body: "*"
+    };
+  }
+
+  // Reports completed operations, with their metric values and log
+  // entries. Call it after an operation is completed.
+  rpc ReportOperation(ReportOperationRequest) returns (ReportOperationResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{service=services/*}:reportOperation"
+      body: "*"
+    };
+  }
+
+  // Atomically debits short-duration (rate-limit) quota metrics. Unlike
+  // CheckOperation, it must be called for every guarded request and its
+  // result must never be cached. See MetricCost for which metrics belong
+  // here and which in CheckOperation.
+  //
+  // On a server error, the caller must fail open and accept the request.
+  //
+  // Requires `Service/check` on the service.
+  rpc AllocateOperation(AllocateOperationRequest) returns (AllocateOperationResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{service=services/*}:allocateOperation"
+      body: "*"
+    };
+  }
+
+  // Generates an OAuth 2.0 access token for the service agent in a consumer
+  // project. Requires `Service/generateAccessToken` on the service.
+  //
+  // The service must be enabled in the consumer project and have service
+  // agents configured (Service.service_agent_role), or the call fails with
+  // FAILED_PRECONDITION.
+  rpc GenerateAccessToken(GenerateAccessTokenRequest) returns (GenerateAccessTokenResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{service=services/*}:generateAccessToken"
+      body: "*"
+    };
+  }
+
+  // Generates an OpenID Connect ID token for the service agent in a consumer
+  // project. Requires `Service/generateIdToken` on the service, under the
+  // same preconditions as GenerateAccessToken.
+  rpc GenerateIdToken(GenerateIdTokenRequest) returns (GenerateIdTokenResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{service=services/*}:generateIdToken"
+      body: "*"
+    };
+  }
+
+  // Signs a JWT as the service agent in a consumer project. Requires
+  // `Service/signJwt` on the service, under the same preconditions as
+  // GenerateAccessToken.
+  rpc SignJwt(SignJwtRequest) returns (SignJwtResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{service=services/*}:signJwt"
+      body: "*"
+    };
+  }
+
+  // Signs a blob as the service agent in a consumer project. Requires
+  // `Service/signBlob` on the service, under the same preconditions as
+  // GenerateAccessToken.
+  //
+  // The platform chooses the signing key. A caller that must name the key
+  // inside the signed bytes, such as an SSH certificate authority, compares
+  // the returned key_id with the key it named and signs again on a mismatch.
+  rpc SignBlob(SignBlobRequest) returns (SignBlobResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{service=services/*}:signBlob"
+      body: "*"
+    };
+  }
+}
+
+// Request message for the CheckOperation method.
+message CheckOperationRequest {
+  // The service name, which is its API hostname. For example,
+  // `"compute.cbws.cloud"`.
+  string service = 1;
+
+  // The operation to be checked.
+  Operation operation = 2;
+
+  // Metric costs this operation would incur if admitted, for standing-cap
+  // metrics only. This is a best-effort, non-atomic read: use
+  // AllocateOperation instead for any metric with a short-duration
+  // (rate-limit) quota. See MetricCost for why.
+  repeated MetricCost metric_costs = 6;
+}
+
+// Response message for the CheckOperation method.
+message CheckOperationResponse {
+  // The `operation.operation_id` of the request.
+  string operation_id = 1;
+
+  // The decision of the check.
+  //
+  // If no check errors are present, the service should process the operation.
+  // Otherwise the service must refuse it, and can use the errors to decide
+  // how to tell the caller.
+  repeated CheckError check_errors = 2;
+
+  // The id of the service config version used to process the request: the
+  // service's latest config. Empty when the service has no config.
+  string service_config_id = 5;
+
+  // One result per requested `metric_costs` entry, for diagnostics: which
+  // specific metric would be exhausted.
+  repeated QuotaResult quota_results = 8;
+}
+
+// Request message for the ReportOperation method.
+message ReportOperationRequest {
+  // The service name, which is its API hostname. For example,
+  // `"compute.cbws.cloud"`.
+  string service = 1;
+
+  // Operations to be reported.
+  //
+  // Typically the service should report one operation per request.
+  // Putting multiple operations into a single request is allowed, but should
+  // be used only when multiple operations are naturally available at the time
+  // of the report. See `report_errors` for partial failure behavior.
+  repeated Operation operations = 2;
+}
+
+// Response message for the ReportOperation method.
+message ReportOperationResponse {
+  // The processing error of one operation in the request.
+  message ReportError {
+    // The `operation_id` of the operation from the request.
+    string operation_id = 1;
+
+    // Details of the error when processing the operation.
+    google.rpc.Status status = 2;
+  }
+
+  // Partial failures, one for each operation in the request that failed
+  // processing. There are three possible combinations of the RPC status:
+  //
+  // 1. The combination of a successful RPC status and an empty `report_errors`
+  //    list indicates a complete success where all operations in the
+  //    request are processed successfully.
+  // 2. The combination of a successful RPC status and a non-empty
+  //    `report_errors` list indicates a partial success where some
+  //    operations in the request succeeded. Each operation that failed
+  //    processing has a corresponding item in this list.
+  // 3. A failed RPC status indicates a general non-deterministic failure.
+  //    When this happens, it's impossible to know which of the
+  //    operations in the request succeeded or failed.
+  repeated ReportError report_errors = 1;
+}
+
+// Request message for the GenerateAccessToken method.
+message GenerateAccessTokenRequest {
+  // The service name, which is its API hostname. For example,
+  // `"compute.cbws.cloud"`.
+  string service = 1;
+
+  // The operation to generate an access token for. Its consumer_id names the
+  // consumer project whose service agent the token is for.
+  Operation operation = 2;
+
+  // The OAuth 2.0 scopes the access token carries.
+  repeated string scope = 4 [(google.api.field_behavior) = REQUIRED];
+
+  // The lifetime of the access token, at most one hour. Defaults to one
+  // hour when unset. A lifetime other than one hour can be refused.
+  google.protobuf.Duration ttl = 5 [(google.api.field_behavior) = INPUT_ONLY];
+}
+
+// Response message for the GenerateAccessToken method.
+message GenerateAccessTokenResponse {
+  // The OAuth 2.0 access token.
+  //
+  // Dropped, not merely redacted, from any audit report: a live bearer
+  // credential has no legitimate reason to appear in an audit log at all.
+  string access_token = 1 [(cbws.options.v1alpha1.sanitisation) = SANITISATION_DROP];
+
+  // Token expiration time.
+  // The expiration time is always set.
+  google.protobuf.Timestamp expire_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request message for the GenerateIdToken method.
+message GenerateIdTokenRequest {
+  // The service name, which is its API hostname. For example,
+  // `"compute.cbws.cloud"`.
+  string service = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // The operation to generate the token for. Its consumer_id names the
+  // consumer project whose service agent the token is for.
+  Operation operation = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // The audience the token is for, which becomes its `aud` claim.
+  string audience = 3 [(google.api.field_behavior) = REQUIRED];
+
+  // Whether the token carries the service agent's email address in its
+  // `email` claim, with `email_verified` set to true.
+  bool include_email = 4;
+}
+
+// Response message for the GenerateIdToken method.
+message GenerateIdTokenResponse {
+  // The ID token, a JWT in compact serialization.
+  //
+  // Dropped from any audit report, for the same reason as an access token.
+  string token = 1 [(cbws.options.v1alpha1.sanitisation) = SANITISATION_DROP];
+
+  // Token expiration time.
+  // The expiration time is always set.
+  google.protobuf.Timestamp expire_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request message for the SignJwt method.
+message SignJwtRequest {
+  // The service name, which is its API hostname. For example,
+  // `"compute.cbws.cloud"`.
+  string service = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // The operation to sign for. Its consumer_id names the consumer project
+  // whose service agent signs.
+  Operation operation = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // The JWT claims set to sign, as a serialized JSON object.
+  //
+  // `iss` and `sub` are set to the service agent's email address; a payload
+  // that sets either to a different value is rejected. `exp`, if present,
+  // must be an integer timestamp that is not in the past and no more than
+  // one hour in the future; if absent, it is set to one hour after signing.
+  // `iat` is set to the time of signing if absent.
+  string payload = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response message for the SignJwt method.
+message SignJwtResponse {
+  // The ID of the key used to sign the JWT. It is also the JWT's `kid`
+  // header, and identifies the key in the service agent's published key set.
+  string key_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The signed JWT, in compact serialization.
+  //
+  // Dropped from any audit report: it may be presented as a credential.
+  string signed_jwt = 2 [(cbws.options.v1alpha1.sanitisation) = SANITISATION_DROP];
+}
+
+// Request message for the SignBlob method.
+message SignBlobRequest {
+  // The service name, which is its API hostname. For example,
+  // `"compute.cbws.cloud"`.
+  string service = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // The operation to sign for. Its consumer_id names the consumer project
+  // whose service agent signs.
+  Operation operation = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // The bytes to sign. It must not be empty.
+  bytes payload = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response message for the SignBlob method.
+message SignBlobResponse {
+  // The ID of the key used to sign the blob, identifying it in the service
+  // agent's published key set.
+  string key_id = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The RSASSA-PKCS1-v1_5 signature over the SHA-256 digest of the payload.
+  bytes signed_blob = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

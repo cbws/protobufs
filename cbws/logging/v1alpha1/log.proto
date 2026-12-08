@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package cbws.logging.v1alpha1;
+
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+
+option go_package = "github.com/cbws/go-cbws-grpc/cbws/logging/v1alpha1";
+option php_metadata_namespace = "Cbws\\Logging\\Grpc\\V1alpha1\\Metadata";
+option php_namespace = "Cbws\\Logging\\Grpc\\V1alpha1";
+
+// A log: a named stream of log entries in a project.
+message Log {
+  option (google.api.resource) = {
+    type: "logging.cbws.xyz/Log"
+    pattern: [
+      "projects/{project}/logs/{log}",
+      "organizations/{organization}/logs/{log}"
+    ]
+  };
+
+  // The project the log belongs to, such as `projects/my-project`.
+  string parent = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // The resource name of the log, in the form
+  // `projects/{project}/logs/{log}`, such as
+  // `projects/my-project/logs/my-app`.
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}

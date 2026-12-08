@@ -1,0 +1,214 @@
+syntax = "proto3";
+
+package cbws.logging.v1alpha1;
+
+import "cbws/iam/options/v1alpha1/options.proto";
+import "cbws/logging/v1alpha1/log.proto";
+import "cbws/logging/v1alpha1/log_entry.proto";
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/rpc/status.proto";
+
+option go_package = "github.com/cbws/go-cbws-grpc/cbws/logging/v1alpha1";
+option php_metadata_namespace = "Cbws\\Logging\\Grpc\\V1alpha1\\Metadata";
+option php_namespace = "Cbws\\Logging\\Grpc\\V1alpha1";
+
+// Writes and reads the log entries of a project.
+//
+// The same host also accepts log entries over the OpenTelemetry logs
+// protocol (OTLP) on gRPC, as an alternative to
+// [WriteLogEntries][cbws.logging.v1alpha1.LoggingService.WriteLogEntries].
+service LoggingService {
+  option (google.api.default_host) = "logging.cbws.cloud";
+  option (cbws.iam.options.v1alpha1.service) = {service: "logging.cbws.xyz"};
+
+  // Lists the logs of a project that have entries. Requires
+  // `logging.cbws.xyz/Log/list` on the project.
+  rpc ListLogs(ListLogsRequest) returns (ListLogsResponse) {
+    option (google.api.http) = {
+      get: "/v2/{parent=*/*}/logs"
+      additional_bindings: [
+        {get: "/v2/{parent=projects/*}/logs"},
+        {get: "/v2/{parent=organizations/*}/logs"}]
+    };
+    option (google.api.method_signature) = "parent";
+    option (cbws.iam.options.v1alpha1.resource_type) = "Log";
+    option (cbws.iam.options.v1alpha1.action) = "list";
+  }
+
+  // Writes log entries. Requires `logging.cbws.xyz/LogEntry/write` on the
+  // project of each entry. Some logs are reserved for CBWS, and writing to
+  // them fails with PERMISSION_DENIED.
+  //
+  // Without
+  // [partial_success][cbws.logging.v1alpha1.WriteLogEntriesRequest.partial_success],
+  // either every entry is written or none is.
+  rpc WriteLogEntries(WriteLogEntriesRequest) returns (WriteLogEntriesResponse) {
+    option (google.api.http) = {
+      post: "/v2/entries:write"
+      body: "*"
+    };
+    option (google.api.method_signature) = "default_parent,default_labels,log_entries";
+    option (cbws.iam.options.v1alpha1.resource_type) = "LogEntry";
+    option (cbws.iam.options.v1alpha1.action) = "write";
+  }
+
+  // Lists the log entries of a project or of one log, in time order.
+  // Requires `logging.cbws.xyz/LogEntry/list` on the project.
+  //
+  // Without a time condition in the
+  // [filter][cbws.logging.v1alpha1.ListLogEntriesRequest.filter], only the
+  // entries of the last hour are listed.
+  rpc ListLogEntries(ListLogEntriesRequest) returns (ListLogEntriesResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{parent=projects/*}/entries"};
+    option (google.api.method_signature) = "parent";
+    option (cbws.iam.options.v1alpha1.resource_type) = "LogEntry";
+    option (cbws.iam.options.v1alpha1.action) = "list";
+  }
+}
+
+// The log list request.
+message ListLogsRequest {
+  // Required. The project to list the logs of, such as
+  // `projects/my-project`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {child_type: "logging.cbws.xyz/Log"}
+  ];
+
+  // Optional. The maximum number of logs to return, at most 1000. Zero, a
+  // negative value or a larger value means the default of 50.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The
+  // [next_page_token][cbws.logging.v1alpha1.ListLogsResponse.next_page_token]
+  // of a previous response, to get the next page. Keep the other request
+  // fields the same.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The log list response.
+message ListLogsResponse {
+  // The logs of the project.
+  repeated Log logs = 1;
+
+  // The token to get the next page with, by setting it as
+  // [page_token][cbws.logging.v1alpha1.ListLogsRequest.page_token]. Empty
+  // on the last page.
+  string next_page_token = 2;
+}
+
+// The log entry write request.
+message WriteLogEntriesRequest {
+  // Optional. The log for every entry in
+  // [log_entries][cbws.logging.v1alpha1.WriteLogEntriesRequest.log_entries]
+  // that has no [parent][cbws.logging.v1alpha1.LogEntry.parent] of its own,
+  // in the form `projects/{project}/logs/{log}`, such as
+  // `projects/my-project/logs/my-app`.
+  string default_parent = 1 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.resource_reference) = {type: "logging.cbws.xyz/Log"}
+  ];
+
+  // Optional. Labels added to every entry in
+  // [log_entries][cbws.logging.v1alpha1.WriteLogEntriesRequest.log_entries].
+  // Where an entry already has a label with the same key, the entry's own
+  // value is kept.
+  map<string, string> default_labels = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Required. The entries to write. Their order does not matter: entries
+  // are listed in the order of their
+  // [entry_time][cbws.logging.v1alpha1.LogEntry.entry_time].
+  //
+  // Send several entries per request rather than one request per entry.
+  repeated LogEntry log_entries = 4 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. Whether to write the valid entries when others fail. When
+  // true and some entries fail, the error carries a
+  // [WriteLogEntriesPartialErrors][cbws.logging.v1alpha1.WriteLogEntriesPartialErrors]
+  // detail, and its status code is that of the first failed entry.
+  bool partial_success = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Whether to only check the request. When true, the entries
+  // are validated and authorized but not written.
+  bool validate_only = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The log entry write response. It has no fields.
+message WriteLogEntriesResponse {}
+
+// The error detail of a write with
+// [partial_success][cbws.logging.v1alpha1.WriteLogEntriesRequest.partial_success]
+// set, when some entries were not written.
+message WriteLogEntriesPartialErrors {
+  // The error of each entry that was not written, keyed by the entry's
+  // zero-based index in
+  // [log_entries][cbws.logging.v1alpha1.WriteLogEntriesRequest.log_entries].
+  map<int32, google.rpc.Status> log_entry_errors = 1;
+}
+
+// The log entry list request.
+message ListLogEntriesRequest {
+  // Required. What to list the entries of: a project, such as
+  // `projects/my-project`, or one log, such as
+  // `projects/my-project/logs/my-app`. To read one log, name it here; the
+  // filter cannot select a log.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Project"}
+  ];
+
+  // Optional. An expression that selects the entries to return, at most
+  // 20000 characters. Empty selects every entry of the last hour.
+  //
+  // The expression compares these fields:
+  //
+  // * `timestamp`, with `<`, `<=`, `>` and `>=`, such as
+  //   `timestamp >= timestamp("2026-10-12T08:00:00Z")`. Without a
+  //   `timestamp` condition, only the last hour is searched.
+  // * `severity`, with `==`, `!=`, `<`, `<=`, `>` and `>=`, such as
+  //   `severity >= WARNING`. See
+  //   [LogSeverity][cbws.logging.v1alpha1.LogSeverity].
+  // * `labels["key"]`, with `==` and `!=`, or with `.startsWith()`,
+  //   `.endsWith()` and `.contains()`, such as
+  //   `labels["env"] == "production"`.
+  // * `jsonPayload.field` or `jsonPayload["field"]`, with `==` and `!=`, or
+  //   with `<`, `<=`, `>` and `>=` against a number, such as
+  //   `jsonPayload.user.name == "alice"`.
+  //
+  // Join conditions with `&&`. `||` works except between `timestamp`
+  // conditions. Put `!` in front of a `startsWith`, `endsWith` or
+  // `contains` to negate it. A missing label or payload field reads as the
+  // empty string. An expression outside this syntax fails with
+  // INVALID_ARGUMENT.
+  string filter = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The order of the entries: `timestamp asc` (the default,
+  // oldest first) or `timestamp desc` (newest first). Entries with the same
+  // time are ordered by their
+  // [insert_id][cbws.logging.v1alpha1.LogEntry.insert_id].
+  string order_by = 3 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The maximum number of entries to return, at most 1000. Zero,
+  // a negative value or a larger value means the default of 50.
+  int32 page_size = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. The
+  // [next_page_token][cbws.logging.v1alpha1.ListLogEntriesResponse.next_page_token]
+  // of a previous response, to get the next page. Keep the other request
+  // fields the same: a different `order_by` fails with INVALID_ARGUMENT.
+  string page_token = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The log entry list response.
+message ListLogEntriesResponse {
+  // The entries, in the requested order.
+  repeated LogEntry log_entries = 1;
+
+  // The token to get the next page with, by setting it as
+  // [page_token][cbws.logging.v1alpha1.ListLogEntriesRequest.page_token].
+  // Empty on the last page.
+  string next_page_token = 2;
+}

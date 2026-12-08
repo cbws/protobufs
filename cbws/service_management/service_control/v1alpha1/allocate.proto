@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package cbws.service_management.service_control.v1alpha1;
+
+import "cbws/service_management/service_control/v1alpha1/consumer_source.proto";
+import "cbws/service_management/service_control/v1alpha1/metric_cost.proto";
+import "google/api/field_behavior.proto";
+
+option go_package = "cbws.xyz/service-management/api/grpc/service-control/v1alpha1";
+
+// Request message for the AllocateOperation method: an atomic, synchronous
+// debit against short-duration (rate-limit) quota metrics, made before every
+// guarded request. See MetricCost for why standing resource caps do not
+// belong here.
+//
+// `consumer_source` and `principal` are carried as on Operation, because a
+// debit against a caller-named consumer is allowed only after service
+// control checks that the principal may attribute requests to it. Without
+// them, a caller could use up another project's rate limit.
+message AllocateOperationRequest {
+  // The service name as specified in its service configuration.
+  string service = 1;
+
+  // Identity of the operation, matching Operation.operation_id on the
+  // Check/Report calls for the same request when there are any.
+  string operation_id = 2;
+
+  // Identity of the consumer, in the same format as Operation.consumer_id.
+  string consumer_id = 3;
+
+  // The metrics to debit and by how much. Every entry is evaluated
+  // together: if any would exceed its limit, none are debited.
+  //
+  // Merged with the costs the service's metric rules charge operation; a
+  // cost given here for a metric wins over the rule's cost for that
+  // metric, as in CheckOperation.
+  repeated MetricCost metric_costs = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // The operation being guarded, in the same form as Operation.operation,
+  // for example "cbws.compute.v1alpha1.ComputeService.CreateMachine".
+  // Service control prices it with the service's metric rules, so a caller
+  // that does not know its own costs can send only this. Only metrics with
+  // a rate limit configured are debited; an operation that costs none is
+  // granted.
+  string operation = 5 [(google.api.field_behavior) = OPTIONAL];
+
+  // How the producer determined consumer_id, as Operation.consumer_source.
+  // For CONSUMER_SOURCE_CLIENT, service control checks the principal
+  // before any debit and debits nothing when the check is refused.
+  ConsumerSource consumer_source = 6;
+
+  // The principal that made the original request, as Operation.principal.
+  string principal = 7;
+}
+
+// Response message for the AllocateOperation method.
+message AllocateOperationResponse {
+  // One result per metric the operation is charged against: the requested
+  // metric_costs in request order, then any further metrics the metric
+  // rules for operation add.
+  repeated AllocateResult results = 1;
+}
+
+// The result of atomically debiting one MetricCost.
+message AllocateResult {
+  // Echoes the metric from the request.
+  string metric = 1;
+
+  // Whether the debit was applied. False means the operation must not
+  // proceed for this metric - unlike CheckOperationResponse.QuotaResult,
+  // this is not advisory.
+  //
+  // Enforcement is not implemented yet: service control counts usage
+  // against rate limits and records when one would be exceeded, but
+  // always grants. A caller must still honour false, so that enforcement
+  // can be switched on without a client change.
+  bool granted = 2;
+}

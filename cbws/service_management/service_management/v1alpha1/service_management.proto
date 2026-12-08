@@ -1,0 +1,304 @@
+syntax = "proto3";
+
+package cbws.service_management.service_management.v1alpha1;
+
+import "cbws/iam/policy/v1alpha1/policy.proto";
+import "cbws/iam/policy/v1alpha1/request_response.proto";
+import "cbws/service_management/service_management/v1alpha1/service.proto";
+import "cbws/service_management/service_management/v1alpha1/service_config.proto";
+import "google/api/annotations.proto";
+import "google/api/client.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+
+// Registration of service definitions: the producer-facing half of Service
+// Management.
+//
+// Service Usage answers "may this project use this service"; this service
+// answers "does this service exist, who produces it, and what does enabling it
+// entail". Its resources are named `services/{service}`, which is the resource
+// the platform's IAM policies for a service are already attached to.
+service ServiceManagementService {
+  option (google.api.default_host) = "servicemanagement.cbws.cloud";
+
+  // Registers a service. The caller needs the create permission on the
+  // producer project, and a name under a reserved suffix additionally needs
+  // the reserved-namespace permission on the organization.
+  //
+  // Creation also makes the service's IAM resource inherit from its producer
+  // project, so that whoever administers that project can set the new
+  // service's policy. It writes no policy bindings of its own.
+  rpc CreateService(CreateServiceRequest) returns (Service) {
+    option (google.api.http) = {
+      post: "/v1alpha1/services"
+      body: "service"
+    };
+    option (google.api.method_signature) = "service";
+  }
+
+  // Returns a service definition. This is producer data: a consumer sees a
+  // service through
+  // [ServiceUsageService.ListServices][cbws.service_management.service_usage.v1alpha1.ServiceUsageService.ListServices]
+  // instead.
+  rpc GetService(GetServiceRequest) returns (Service) {
+    option (google.api.http) = {get: "/v1alpha1/{name=services/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Lists service definitions, optionally limited to one producer project.
+  //
+  // Deliberately not mounted under `projects/*/services`, which is Service
+  // Usage's consumer-facing collection.
+  rpc ListServices(ListServicesRequest) returns (ListServicesResponse) {
+    option (google.api.http) = {get: "/v1alpha1/services"};
+  }
+
+  // Lists the projects a service is enabled in, ordered by project.
+  //
+  // For the service's producer, to act on every project it serves. The
+  // caller needs the listConsumers permission on the service.
+  rpc ListServiceConsumers(ListServiceConsumersRequest) returns (ListServiceConsumersResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{parent=services/*}/consumers"};
+    option (google.api.method_signature) = "parent";
+  }
+
+  // Updates a service definition. `service_name`, `producer_project` and
+  // `service_agent_domain_label` are immutable; everything else may be
+  // changed through the update mask.
+  rpc UpdateService(UpdateServiceRequest) returns (Service) {
+    option (google.api.http) = {
+      patch: "/v1alpha1/{service.name=services/*}"
+      body: "service"
+    };
+    option (google.api.method_signature) = "service,update_mask";
+  }
+
+  // Removes a service definition.
+  //
+  // Refused while any project still has the service enabled, or while another
+  // service declares it as a dependency. The IAM policy and resource are not
+  // removed: that is IAM's data and deleting it is a separate, explicit act.
+  rpc DeleteService(DeleteServiceRequest) returns (google.protobuf.Empty) {
+    option (google.api.http) = {delete: "/v1alpha1/{name=services/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Submits a new service config version: the metrics, metric rules,
+  // quota limits, monitored resources and billing a producer declares,
+  // plus the service agent and dependency settings that Service also has.
+  // The caller needs the manage-config permission on the parent service.
+  //
+  // A config is meant to be managed as code and applied from the
+  // producer's deployment, not written by application code at runtime.
+  //
+  // Submission is whole-document: the new version replaces the previous
+  // version entirely. There is no rollout step, so a submitted version is
+  // live immediately. UpdateService also creates a new version when it
+  // changes a field that ServiceConfig carries.
+  rpc CreateServiceConfig(CreateServiceConfigRequest) returns (ServiceConfig) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{parent=services/*}/configs"
+      body: "service_config"
+    };
+    option (google.api.method_signature) = "parent,service_config";
+  }
+
+  // Returns a service config version.
+  //
+  // `name`'s last segment may be the literal `latest` instead of a config
+  // id, which resolves to the newest version for that service by
+  // `create_time`: the active config.
+  rpc GetServiceConfig(GetServiceConfigRequest) returns (ServiceConfig) {
+    option (google.api.http) = {get: "/v1alpha1/{name=services/*/configs/*}"};
+    option (google.api.method_signature) = "name";
+  }
+
+  // Lists a service's config versions, newest first.
+  rpc ListServiceConfigs(ListServiceConfigsRequest) returns (ListServiceConfigsResponse) {
+    option (google.api.http) = {get: "/v1alpha1/{parent=services/*}/configs"};
+    option (google.api.method_signature) = "parent";
+  }
+
+  // Returns the IAM policy of a service resource.
+  //
+  // Only service resources are accepted; any other resource is refused.
+  //
+  // A service has two policies. `services/{service}` names the definition
+  // policy: who may administer the definition and who may bind the service
+  // into a project. `services/{service}/globalPolicy` names the global
+  // policy, which IAM stores as `//{service}/global` and whose bindings every
+  // resource of that service inherits, in every consumer's project. The
+  // second is a sub-resource rather than a flag so that a truncated or
+  // mistyped name fails instead of quietly widening a definition-policy write
+  // into a platform-wide one.
+  rpc GetPolicy(cbws.iam.policy.v1alpha1.GetPolicyRequest) returns (cbws.iam.policy.v1alpha1.Policy) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{resource=services/*}:getPolicy"
+      additional_bindings: [
+        {post: "/v1alpha1/{resource=services/*/globalPolicy}:getPolicy"}]
+    };
+    option (google.api.method_signature) = "resource";
+  }
+
+  // Replaces the IAM policy of a service resource. Replaces rather than
+  // merges, so the caller has to carry forward the bindings it wants kept.
+  //
+  // Takes the same two resource shapes as GetPolicy. Replacement is worth
+  // more care on the global policy: what is dropped there is not one
+  // producer's access but a grant every resource of the service was
+  // inheriting.
+  rpc SetPolicy(cbws.iam.policy.v1alpha1.SetPolicyRequest) returns (cbws.iam.policy.v1alpha1.Policy) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{resource=services/*}:setPolicy"
+      body: "*"
+      additional_bindings: [
+        {
+          post: "/v1alpha1/{resource=services/*/globalPolicy}:setPolicy"
+          body: "*"
+        }
+      ]
+    };
+    option (google.api.method_signature) = "resource,policy";
+  }
+
+  // Returns which of the given permissions the caller holds on a service
+  // resource.
+  rpc TestPermissions(cbws.iam.policy.v1alpha1.TestPermissionsRequest) returns (cbws.iam.policy.v1alpha1.TestPermissionsResponse) {
+    option (google.api.http) = {
+      post: "/v1alpha1/{resource=services/*}:testPermissions"
+      body: "*"
+    };
+    option (google.api.method_signature) = "resource,permissions";
+  }
+}
+
+message CreateServiceRequest {
+  // Required. The service to register. `service_name`, `title` and
+  // `producer_project` must be set; `name` is output only and is derived from
+  // `service_name`.
+  Service service = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetServiceRequest {
+  // Required. The resource name, in the format `services/{service}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "servicemanagement.cbws.xyz/Service"}
+  ];
+}
+
+message ListServicesRequest {
+  // Required. The producer project whose service definitions are listed, in
+  // the format `projects/{project}`.
+  //
+  // A service definition belongs to the project that produces it, and listing
+  // authorizes on that producer project, so there is no unscoped list: a
+  // request without a parent is refused.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "projects.cbws.xyz/Project"}
+  ];
+
+  // Optional. Maximum number of services to return.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Pagination token returned in an earlier `next_page_token`.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+message ListServicesResponse {
+  repeated Service services = 1;
+
+  // Pass as `page_token` to retrieve the next page. Empty when this is the
+  // last page.
+  string next_page_token = 2;
+}
+
+message ListServiceConsumersRequest {
+  // Required. The service whose consumers are listed, in the format
+  // `services/{service}`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "servicemanagement.cbws.xyz/Service"}
+  ];
+
+  // Optional. Maximum number of consumers to return.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Pagination token returned in an earlier `next_page_token`.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+message ListServiceConsumersResponse {
+  repeated ServiceConsumer consumers = 1;
+
+  // Pass as `page_token` to retrieve the next page. Empty when this is the
+  // last page.
+  string next_page_token = 2;
+}
+
+message UpdateServiceRequest {
+  // Required. The service to update. Its `name` identifies which one.
+  Service service = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // The fields to update. Updating an immutable field is an error rather than
+  // a silent no-op.
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message DeleteServiceRequest {
+  // Required. The resource name, in the format `services/{service}`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "servicemanagement.cbws.xyz/Service"}
+  ];
+}
+
+message CreateServiceConfigRequest {
+  // Required. The service the config version is submitted under, in the
+  // format `services/{service}`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "servicemanagement.cbws.xyz/Service"}
+  ];
+
+  // Required. The config version to submit. `name` and `create_time` are
+  // output only and are derived from `parent` and the submission time.
+  ServiceConfig service_config = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+message GetServiceConfigRequest {
+  // Required. The resource name, in the format
+  // `services/{service}/configs/{config}`, where `{config}` may be the
+  // literal segment `latest`.
+  string name = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "servicemanagement.cbws.xyz/ServiceConfig"}
+  ];
+}
+
+message ListServiceConfigsRequest {
+  // Required. The service whose config versions are listed, in the format
+  // `services/{service}`.
+  string parent = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.resource_reference) = {type: "servicemanagement.cbws.xyz/Service"}
+  ];
+
+  // Optional. Maximum number of versions to return.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Pagination token returned in an earlier `next_page_token`.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+message ListServiceConfigsResponse {
+  // Newest first, by `create_time`.
+  repeated ServiceConfig service_configs = 1;
+
+  // Pass as `page_token` to retrieve the next page. Empty when this is the
+  // last page.
+  string next_page_token = 2;
+}

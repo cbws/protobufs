@@ -1,0 +1,5 @@
+syntax = "proto3";
+
+package cbws.service_management.service_control.v1alpha1;
+
+option go_package = "cbws.xyz/service-management/api/grpc/service-control/v1alpha1";

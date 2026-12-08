@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package cbws.service_management.service_management.v1alpha1;
+
+import "cbws/service_management/service_management/v1alpha1/billing.proto";
+import "cbws/service_management/service_management/v1alpha1/metric.proto";
+import "cbws/service_management/service_management/v1alpha1/monitored_resource.proto";
+import "cbws/service_management/service_management/v1alpha1/quota.proto";
+import "google/api/field_behavior.proto";
+import "google/api/resource.proto";
+import "google/protobuf/timestamp.proto";
+
+// A service config: an immutable, versioned snapshot of a service's
+// configuration, holding its metrics, metric rules, quota limits, monitored
+// resources and billing.
+//
+// The newest config version of a service is the active one, from the moment
+// it is submitted. There is no separate rollout step. `GetServiceConfig`
+// accepts the literal segment `latest` in place of a config id to read the
+// active version.
+//
+// A config also carries the service agent and dependency settings that
+// Service has. Changing one of those through UpdateService creates a new
+// config version too, so the version history is complete whichever RPC
+// changed it.
+message ServiceConfig {
+  option (google.api.resource) = {
+    type: "servicemanagement.cbws.xyz/ServiceConfig"
+    pattern: ["services/{service}/configs/{config}"]
+  };
+
+  // Output only. The resource name, in the format
+  // `services/{service}/configs/{config}`, where {config} is a
+  // server-generated id. The id is opaque: order versions by
+  // `create_time`, not by comparing ids.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Output only. When this version was submitted. ListServiceConfigs
+  // orders by this, newest first, and `latest` in GetServiceConfig
+  // resolves against it.
+  google.protobuf.Timestamp create_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Optional. See Service.service_agent_role.
+  string service_agent_role = 10 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Immutable once a config of the service sets it. See
+  // Service.service_agent_domain_label.
+  string service_agent_domain_label = 11 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_behavior) = IMMUTABLE
+  ];
+
+  // Optional. See Service.dependencies. Each config version replaces the
+  // list as a whole.
+  repeated string dependencies = 13 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. This version's metric definitions. A config version is a
+  // full snapshot, not a patch, so this replaces the previous version's
+  // metrics entirely.
+  repeated Metric metrics = 20 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. This version's metric rules.
+  repeated MetricRule metric_rules = 21 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. This version's quota limits.
+  repeated QuotaLimit quota_limits = 22 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. This version's monitored resource types, which
+  // Metric.monitored_resource_types and
+  // Billing.BillingDestination.monitored_resource refer to by `type`.
+  repeated MonitoredResourceDescriptor monitored_resources = 23 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Which of this version's metrics are billed, and against
+  // which monitored resource.
+  Billing billing = 24 [(google.api.field_behavior) = OPTIONAL];
+}

@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package cbws.service_management.service_management.v1alpha1;
+
+import "cbws/service_management/service_control/v1alpha1/metric_cost.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/duration.proto";
+
+// A metric rule: the cost an operation incurs against one or more metrics,
+// selected by the operation's fully qualified method name.
+//
+// For example, a rule with selector `*` can cost every method 1 of a
+// `read-calls` metric, while more specific rules give individual methods a
+// different cost against a different metric.
+message MetricRule {
+  // Required. The operation this rule prices, as its fully qualified method
+  // name (for example `cbws.compute.v1alpha1.ComputeService.CreateMachine`),
+  // or `*` for every method on the service that has no more specific rule
+  // of its own.
+  string selector = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. What this operation costs, one entry per metric it debits.
+  // CheckOperation and AllocateOperation look these up by `selector`, and
+  // use a rule's cost only for a metric the request itself gives no cost
+  // for: a cost in the request always wins.
+  repeated cbws.service_management.service_control.v1alpha1.MetricCost metric_costs = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// A quota limit: the maximum total cost CheckOperation or AllocateOperation
+// admits against one metric before refusing further requests. A limit has
+// one value, which applies to every consumer.
+message QuotaLimit {
+  // Required. The metric this limits, in the format
+  // `services/{service}/metrics/{metric}`.
+  string metric = 1 [(google.api.field_behavior) = REQUIRED];
+
+  // Required. The maximum total cost admitted against `metric` per
+  // `duration` window, or at any time if `duration` is unset.
+  int64 default_limit = 2 [(google.api.field_behavior) = REQUIRED];
+
+  // Optional. The window this limit resets over, for example "100s" for a
+  // rate limit. Unset means a standing cap with no natural expiry.
+  //
+  // The window decides which call enforces the limit: a rate limit with a
+  // window is debited through AllocateOperation, and a standing cap is
+  // checked through CheckOperation. See MetricCost for the difference.
+  google.protobuf.Duration duration = 3 [(google.api.field_behavior) = OPTIONAL];
+}

@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package cbws.service_management.service_control.v1alpha1;
+
+option go_package = "cbws.xyz/service-management/api/grpc/service-control/v1alpha1";
+
+// How the producer determined the consumer project of an operation.
+//
+// An operation always has one consumer. For a resource-based method the
+// consumer is the project of the resource the request names, and the caller
+// cannot change it. For a client-based method, which names no resource in a
+// project, the caller names the consumer itself. Only the second needs
+// service control to check that the caller may attribute requests to that
+// project.
+enum ConsumerSource {
+  // Treated as CONSUMER_SOURCE_RESOURCE.
+  CONSUMER_SOURCE_UNSPECIFIED = 0;
+
+  // The project of the resource the request names. The producer's own
+  // permission check on that resource authorized the caller.
+  CONSUMER_SOURCE_RESOURCE = 1;
+
+  // A project the caller named in the request, for a method that names no
+  // resource in a project. Service control checks that the principal holds
+  // `serviceusage.cbws.xyz/Service/use` on that project, and requires
+  // Operation.principal to be set.
+  CONSUMER_SOURCE_CLIENT = 2;
+}

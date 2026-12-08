@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package cbws.service_management.service_control.v1alpha1;
+
+import "cbws/service_management/service_control/v1alpha1/consumer_source.proto";
+import "cbws/service_management/service_control/v1alpha1/log_entry.proto";
+import "cbws/service_management/service_control/v1alpha1/metric_value.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "cbws.xyz/service-management/api/grpc/service-control/v1alpha1";
+
+// Represents information regarding an operation.
+message Operation {
+  // Identity of the operation. This must be unique within the scope of the
+  // service that generated the operation. If the service calls
+  // CheckOperation and ReportOperation on the same operation, the two calls
+  // should carry the same id.
+  //
+  // UUID version 4 is recommended, though not necessary.
+  // In scenarios where an operation is computed from existing information
+  // and an idempotent id is desirable for deduplication purpose, UUID version 5
+  // is recommended. See RFC 4122 for details.
+  string operation_id = 1;
+
+  // Fully qualified name of the operation's method, for example
+  // `cbws.compute.v1alpha1.ComputeService.CreateMachine`. The service's
+  // metric rules are matched against it.
+  string operation = 2;
+
+  // Identity of the consumer who is using the service, in the format
+  // `project:{project}`, where {project} is the consumer project's id.
+  //
+  // This field should be filled in for the operations initiated by a
+  // consumer, but not for service-initiated operations that are
+  // not related to a specific consumer.
+  string consumer_id = 3;
+
+  // Start time of the operation.
+  google.protobuf.Timestamp start_time = 4 [(google.api.field_behavior) = REQUIRED];
+
+  // End time of the operation. Required when the operation is used in
+  // ReportOperation, but optional when it is used in CheckOperation.
+  google.protobuf.Timestamp end_time = 5;
+
+  // Labels describing the operation. The platform defines these labels:
+  //
+  // - `servicecontrol.cbws.cloud/resource` names the specific resource
+  //   instance this operation's usage applies to, as a full resource name,
+  //   for example `//compute.cbws.cloud/projects/my-project/machines/my-machine`.
+  //   Set it when the metric values on this operation are usage of one
+  //   specific resource rather than of the project as a whole.
+  // - `servicecontrol.cbws.cloud/resource_display_name` is the
+  //   human-readable name to show for that resource on a usage document.
+  //   Required whenever `servicecontrol.cbws.cloud/resource` is set.
+  map<string, string> labels = 6;
+
+  // Represents information about this operation. Each MetricValueSet
+  // corresponds to a metric defined in the service configuration.
+  // The data type used in the MetricValueSet must agree with
+  // the data type specified in the metric definition.
+  //
+  // Within a single operation, it is not allowed to have more than one
+  // MetricValue instances that have the same metric names and identical
+  // label value combinations. If a request has such duplicated MetricValue
+  // instances, the entire request is rejected with
+  // an invalid argument error.
+  repeated MetricValueSet metric_value_sets = 7;
+
+  // Represents information to be logged.
+  repeated LogEntry log_entries = 8;
+
+  // How the producer determined consumer_id. Service control checks that
+  // `principal` may attribute requests to the consumer only when this is
+  // CONSUMER_SOURCE_CLIENT.
+  ConsumerSource consumer_source = 9;
+
+  // The principal that made the original request: the value the producer
+  // received in the `x-cloudbear-principal-id` request header. Empty for an
+  // operation the service starts itself.
+  //
+  // This is not the principal of the CheckOperation or ReportOperation
+  // call, which is the producer's own. Carrying it on the operation lets
+  // CheckOperation enforce attribution, and lets reports show who made the
+  // request.
+  string principal = 10;
+}

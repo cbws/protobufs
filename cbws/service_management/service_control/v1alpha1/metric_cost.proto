@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package cbws.service_management.service_control.v1alpha1;
+
+option go_package = "cbws.xyz/service-management/api/grpc/service-control/v1alpha1";
+
+// A requested debit against a metric. The same shape serves every kind of
+// quota-gated metric, whether it caps standing resource usage or a request
+// rate: the metric's QuotaLimit in the service config decides which it is,
+// through its `duration`.
+//
+// The two calls that take a MetricCost give different guarantees, and the
+// limit's `duration` decides which one a producer should use:
+//
+// - In `CheckOperationRequest.metric_costs`, this is a best-effort,
+//   non-atomic read. It is the right choice for a standing cap with no
+//   natural expiry, such as a core count, where a small race between two
+//   concurrent checks is acceptable because the producer reconciles usage
+//   against its own records afterwards.
+// - In `AllocateOperationRequest.metric_costs`, this is a synchronous,
+//   atomic, uncached debit. It is required for a short-duration rate limit,
+//   where there is nothing to reconcile against afterwards. A successful
+//   allocation is not released when the guarded operation later fails.
+message MetricCost {
+  // The metric's resource name, in the format
+  // `services/{service}/metrics/{metric}`, matching a metric in the
+  // service's config.
+  string metric = 1;
+
+  // The amount this operation would consume if admitted.
+  int64 cost = 2;
+}
+
+// The result of evaluating one `MetricCost` through CheckOperation. See
+// AllocateResult for the atomic-debit equivalent.
+message QuotaResult {
+  // Echoes the metric from the request.
+  string metric = 1;
+
+  // Whether admitting `cost` would stay within the metric's configured
+  // limit at the time of the read. A metric with no configured limit is
+  // always granted. This is advisory, not a reservation: a concurrent
+  // caller can observe the same headroom.
+  //
+  // Quota is not enforced yet, so this is always true today.
+  bool granted = 2;
+}

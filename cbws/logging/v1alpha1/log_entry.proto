@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package cbws.logging.v1alpha1;
+
+import "cbws/logging/v1alpha1/log_severity.proto";
+import "google/api/field_behavior.proto";
+import "google/protobuf/any.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/cbws/go-cbws-grpc/cbws/logging/v1alpha1";
+option php_metadata_namespace = "Cbws\\Logging\\Grpc\\V1alpha1\\Metadata";
+option php_namespace = "Cbws\\Logging\\Grpc\\V1alpha1";
+
+// One entry in a log.
+message LogEntry {
+  // Required. The log the entry belongs to, in the form
+  // `projects/{project}/logs/{log}`, such as
+  // `projects/my-project/logs/my-app`. When writing, it can be left out if
+  // [WriteLogEntriesRequest.default_parent][cbws.logging.v1alpha1.WriteLogEntriesRequest.default_parent]
+  // is set.
+  //
+  // The log ID is at most 512 characters long. It must not contain
+  // whitespace, `"`, `\`, `{`, `}` or `/`.
+  string parent = 12 [(google.api.field_behavior) = REQUIRED];
+
+  // The payload of the entry. Set exactly one.
+  oneof payload {
+    // The payload as a protocol buffer message of any type.
+    google.protobuf.Any proto_payload = 2 [(google.api.field_behavior) = REQUIRED];
+
+    // The payload as UTF-8 text.
+    string text_payload = 3 [(google.api.field_behavior) = REQUIRED];
+
+    // The payload as a JSON object. Its fields can be used in a
+    // [filter][cbws.logging.v1alpha1.ListLogEntriesRequest.filter], such
+    // as `jsonPayload.user.name == "alice"`.
+    google.protobuf.Struct json_payload = 6 [(google.api.field_behavior) = REQUIRED];
+  }
+
+  // Optional. When the event described by the entry happened. If it is not
+  // set when writing, the time of writing is used. An entry with a time far
+  // in the past or in the future can be refused with INVALID_ARGUMENT.
+  google.protobuf.Timestamp entry_time = 9 [(google.api.field_behavior) = OPTIONAL];
+
+  // When the service received the entry.
+  google.protobuf.Timestamp receive_time = 24 [(google.api.field_behavior) = OUTPUT_ONLY];
+
+  // Optional. The severity of the entry. The default is
+  // `LOG_SEVERITY_UNSPECIFIED`.
+  LogSeverity severity = 10 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. An identifier for the entry. If it is not set when writing,
+  // the service sets a UUID. Entries with the same time are ordered by it.
+  string insert_id = 4 [(google.api.field_behavior) = OPTIONAL];
+
+  // Optional. Key-value pairs that describe the entry. They can be used in
+  // a [filter][cbws.logging.v1alpha1.ListLogEntriesRequest.filter], such as
+  // `labels["env"] == "production"`.
+  map<string, string> labels = 11 [(google.api.field_behavior) = OPTIONAL];
+}

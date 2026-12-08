@@ -26,11 +26,23 @@ managed:
       path: cbws/kubernetes/v1alpha1
       value: Cbws\Grpc\Kubernetes\V1alpha1
     - file_option: php_namespace
+      path: cbws/logging/v1alpha1
+      value: Cbws\Grpc\Logging\V1alpha1
+    - file_option: php_namespace
+      path: cbws/options/v1alpha1
+      value: Cbws\Grpc\Options\V1alpha1
+    - file_option: php_namespace
       path: cbws/projects/v1alpha1
       value: Cbws\Grpc\Projects\V1alpha1
     - file_option: php_namespace
       path: cbws/registry/v1alpha1
       value: Cbws\Grpc\Registry\V1alpha1
+    - file_option: php_namespace
+      path: cbws/service_management/service_control/v1alpha1
+      value: Cbws\Grpc\ServiceManagement\ServiceControl\V1alpha1
+    - file_option: php_namespace
+      path: cbws/service_management/service_management/v1alpha1
+      value: Cbws\Grpc\ServiceManagement\ServiceManagement\V1alpha1
     - file_option: php_namespace
       path: cbws/service_management/service_usage/v1alpha1
       value: Cbws\Grpc\ServiceManagement\ServiceUsage\V1alpha1
@@ -63,11 +75,23 @@ managed:
       path: cbws/kubernetes/v1alpha1
       value: GPBMetadata\Cbws\Kubernetes
     - file_option: php_metadata_namespace
+      path: cbws/logging/v1alpha1
+      value: GPBMetadata\Cbws\Logging
+    - file_option: php_metadata_namespace
+      path: cbws/options/v1alpha1
+      value: GPBMetadata\Cbws\Options
+    - file_option: php_metadata_namespace
       path: cbws/projects/v1alpha1
       value: GPBMetadata\Cbws\Projects
     - file_option: php_metadata_namespace
       path: cbws/registry/v1alpha1
       value: GPBMetadata\Cbws\Registry
+    - file_option: php_metadata_namespace
+      path: cbws/service_management/service_control/v1alpha1
+      value: GPBMetadata\Cbws\ServiceManagement\ServiceControl
+    - file_option: php_metadata_namespace
+      path: cbws/service_management/service_management/v1alpha1
+      value: GPBMetadata\Cbws\ServiceManagement\ServiceManagement
     - file_option: php_metadata_namespace
       path: cbws/service_management/service_usage/v1alpha1
       value: GPBMetadata\Cbws\ServiceManagement\ServiceUsage

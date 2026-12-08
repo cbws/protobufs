@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+// Annotations that say how to treat a field's value when a request or
+// response is sanitised before it is packed into AuditLog.request or
+// AuditLog.response.
+//
+// Numbered continuing from the 56111-56114 block that
+// cbws.iam.options.v1alpha1 claims, so the two extension sets never collide.
+package cbws.options.v1alpha1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/cbws/go-cbws-grpc/cbws/options/v1alpha1";
+option java_multiple_files = true;
+option java_package = "xyz.cbws.options.v1alpha1";
+option php_metadata_namespace = "Cbws\\Options\\GRPC\\V1alpha1\\Metadata";
+option php_namespace = "Cbws\\Options\\GRPC\\V1alpha1";
+
+extend google.protobuf.FieldOptions {
+  // How to treat this field's value. A field-level setting wins over a
+  // `default_sanitisation` set on the field's own message type.
+  Sanitisation sanitisation = 56115;
+}
+
+extend google.protobuf.MessageOptions {
+  // The default Sanitisation for every field of this message type that
+  // does not set its own. Lets a type like Credentials be marked once
+  // and stay safe everywhere it is embedded, rather than remembering it
+  // at every use site.
+  Sanitisation default_sanitisation = 56116;
+}
+
+extend google.protobuf.MethodOptions {
+  // Whether this method's request and response are captured into
+  // AuditLog.request and AuditLog.response at all. False (the default)
+  // means they never are, regardless of any field's Sanitisation setting:
+  // sanitisation only decides what survives within a message that is
+  // already being captured, not whether capture happens in the first
+  // place.
+  //
+  // Capture is opt-in per method because an unannotated field is kept.
+  // Every string and bytes field reachable from a capturing method's
+  // request or response needs a `sanitisation`, or a
+  // `default_sanitisation` on its enclosing message.
+  bool report_request_response = 56117;
+}
+
+// An instruction for what to do with a field's value, not a classification
+// of why it is sensitive.
+//
+// `SANITISATION_KEEP_UNSPECIFIED` is the zero value, so an unannotated field
+// is kept. See `report_request_response` for which fields need one.
+enum Sanitisation {
+  // Include the value.
+  SANITISATION_KEEP_UNSPECIFIED = 0;
+
+  // Replace the value with a fixed marker. The field's presence and name
+  // survive, the value does not.
+  SANITISATION_REDACT = 1;
+
+  // Replace the value with a stable token so occurrences can be
+  // correlated without recovering the value. This does not anonymise
+  // it: a hash of personal data is still personal data.
+  SANITISATION_HASH = 2;
+
+  // Omit the field entirely. Also the right choice for a field whose
+  // value could exceed the report's size limit on its own (e.g. object
+  // content, an uploaded image) - dropping it is what keeps the report
+  // deliverable, not only what keeps it clean.
+  SANITISATION_DROP = 3;
+}

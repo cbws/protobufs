@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package cbws.logging.v1alpha1;
+
+option go_package = "github.com/cbws/go-cbws-grpc/cbws/logging/v1alpha1";
+option php_metadata_namespace = "Cbws\\Logging\\Grpc\\V1alpha1\\Metadata";
+option php_namespace = "Cbws\\Logging\\Grpc\\V1alpha1";
